@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+import { createStation } from './index'
+import { loadPortDoorCell } from './cells/loadPortDoor'
+
+describe('Station: loading a Structured Text program', () => {
+  it('accepts a BOOL assignment built from input and memory tags', () => {
+    const station = createStation(loadPortDoorCell)
+
+    const result = station.load('DoorOpenCmd := OpenBtn AND NOT Interlock;')
+
+    expect(result.ok).toBe(true)
+  })
+})
+
+describe('Station: Diagnostics', () => {
+  it('reports an unknown Tag at the exact column it appears in', () => {
+    const station = createStation(loadPortDoorCell)
+
+    const result = station.load('DoorOpenCmd := OpenBtn AND NotATag;')
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.diagnostics[0]).toMatchObject({ line: 1, column: 28, length: 7 })
+    expect(result.diagnostics[0]?.message).toContain("Unknown Tag 'NotATag'")
+  })
+
+  it('refuses to let a Program write an input Tag', () => {
+    const station = createStation(loadPortDoorCell)
+
+    const result = station.load('OpenBtn := TRUE;')
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.diagnostics[0]?.message).toContain('input written by the Cell')
+  })
+
+  it('points at the missing semicolon', () => {
+    const station = createStation(loadPortDoorCell)
+
+    const result = station.load('DoorOpenCmd := TRUE')
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.diagnostics[0]?.message).toContain("Expected ';'")
+  })
+})
+
+describe('Station: running a Scan', () => {
+  it('reads inputs, executes the Program and publishes outputs', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := OpenBtn AND NOT Interlock;').ok).toBe(true)
+
+    station.setInput('OpenBtn', true)
+    station.setInput('Interlock', false)
+    station.step(1)
+    expect(station.read('DoorOpenCmd')).toBe(true)
+
+    station.setInput('Interlock', true)
+    station.step(1)
+    expect(station.read('DoorOpenCmd')).toBe(false)
+  })
+
+  it('steps exactly the number of Scans asked for and advances Sim Time with them', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := TRUE;').ok).toBe(true)
+
+    station.step(3)
+
+    expect(station.scanCount()).toBe(3)
+    expect(station.simTimeMs()).toBe(30)
+  })
+
+  it('records which statement last wrote each Tag', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := Interlock;').ok).toBe(true)
+
+    station.setInput('OpenBtn', true)
+    station.step(1)
+
+    const snapshot = station.snapshot()
+    expect(snapshot.lastWriter['DoorOpenCmd']).toBe('line 2')
+  })
+})
+
+describe('Station: the load port door follows Sim Time', () => {
+  it('moves part way and then arrives, and the sensors agree', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := OpenBtn;').ok).toBe(true)
+    station.setInput('OpenBtn', true)
+
+    station.step(1)
+    // The output is published at the end of the Scan, so the door has only just started to move.
+    expect(station.read('DoorPosition')).toBeLessThan(0.01)
+
+    station.advanceByMs(400)
+    const partWay = station.read('DoorPosition') as number
+    expect(partWay).toBeGreaterThan(0)
+    expect(partWay).toBeLessThan(1)
+    expect(station.read('DoorOpenSensor')).toBe(false)
+    expect(station.read('DoorClosedSensor')).toBe(false)
+
+    station.advanceByMs(2000)
+    expect(station.read('DoorPosition')).toBeCloseTo(1, 2)
+    expect(station.read('DoorOpenSensor')).toBe(true)
+    expect(station.read('DoorClosedSensor')).toBe(false)
+  })
+
+  it('moves at the same Sim Time rate no matter how it is stepped', () => {
+    const one = createStation(loadPortDoorCell)
+    const other = createStation(loadPortDoorCell)
+    expect(one.load('DoorOpenCmd := TRUE;').ok).toBe(true)
+    expect(other.load('DoorOpenCmd := TRUE;').ok).toBe(true)
+
+    one.advanceByMs(250)
+    for (let i = 0; i < 5; i += 1) other.advanceByMs(50)
+
+    expect(one.read('DoorPosition')).toBeCloseTo(other.read('DoorPosition') as number, 6)
+  })
+})
