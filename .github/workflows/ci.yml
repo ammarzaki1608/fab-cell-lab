@@ -18,7 +18,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Layer rule (ADR-0001: Station must stay headless)
+      - name: "Layer rule (ADR-0001: Station must stay headless)"
         run: npm run check:layers
       - name: Tests
         run: npm test
