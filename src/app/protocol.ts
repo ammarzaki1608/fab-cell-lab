@@ -1,4 +1,4 @@
-import type { Diagnostic, ScanSnapshot, TagValue } from '../station'
+import type { Diagnostic, ScanSnapshot, StationFault, TagValue } from '../station'
 
 export type ClientMessage =
   | { readonly type: 'load'; readonly source: string }
@@ -19,6 +19,7 @@ export type WorkerMessage =
       readonly forced: readonly string[]
       readonly firstScan: number
       readonly lastScan: number
+      readonly fault: StationFault | null
     }
   | { readonly type: 'inspected'; readonly snapshot: ScanSnapshot | null }
   | { readonly type: 'loaded'; readonly ok: true; readonly statementCount: number }

@@ -1,10 +1,13 @@
-import type { TagDecl, TagValue } from './types'
+import type { TagDecl, TagSnapshotValue, TagValue } from './types'
 
 export interface TagEntry {
   readonly decl: TagDecl
   value: TagValue
+  elements: number[] | null
   lastWriter: string | null
 }
+
+const isBool = (decl: TagDecl): boolean => decl.type === 'BOOL'
 
 export class TagTable {
   private readonly entries = new Map<string, TagEntry>()
@@ -14,7 +17,12 @@ export class TagTable {
     for (const decl of decls) {
       const key = keyOf(decl.name)
       if (this.entries.has(key)) throw new Error(`Duplicate Tag '${decl.name}' in the Tag Table`)
-      this.entries.set(key, { decl, value: decl.type === 'BOOL' ? false : 0, lastWriter: null })
+      this.entries.set(key, {
+        decl,
+        value: isBool(decl) ? false : 0,
+        elements: decl.arrayLength === undefined ? null : new Array<number>(decl.arrayLength).fill(0),
+        lastWriter: null,
+      })
     }
   }
 
@@ -24,8 +32,20 @@ export class TagTable {
     return found
   }
 
-  read(name: string): TagValue {
+  read(name: string): TagSnapshotValue {
+    const entry = this.entry(name)
+    return entry.elements ? [...entry.elements] : entry.value
+  }
+
+  readScalar(name: string): TagValue {
     return this.entry(name).value
+  }
+
+  /** Reads one element of an array, or the scalar itself. */
+  readAt(name: string, index: number): number {
+    const entry = this.entry(name)
+    if (!entry.elements) return entry.value as number
+    return entry.elements[index] ?? 0
   }
 
   /** A write from a Mechanism. A forced Tag ignores it until released. */
@@ -33,6 +53,21 @@ export class TagTable {
     const entry = this.entry(name)
     if (this.forced.has(keyOf(name))) return
     entry.value = value
+  }
+
+  writeAt(name: string, index: number | undefined, value: TagValue): void {
+    const entry = this.entry(name)
+    if (index === undefined) {
+      entry.value = value
+      return
+    }
+    if (!entry.elements) throw new Error(`'${entry.decl.name}' is not an array`)
+    if (index < 0 || index >= entry.elements.length) {
+      throw new RangeError(
+        `Index ${index} is outside '${entry.decl.name}', which has ${entry.elements.length} element${entry.elements.length === 1 ? '' : 's'} (0–${entry.elements.length - 1}).`,
+      )
+    }
+    entry.elements[index] = value as number
   }
 
   force(name: string, value: TagValue): void {
@@ -57,13 +92,16 @@ export class TagTable {
     this.entry(name).value = value
   }
 
-  markWritten(name: string, writer: string): void {
-    this.entry(name).lastWriter = writer
+  markWritten(name: string, writer: string, index?: number): void {
+    const entry = this.entry(name)
+    entry.lastWriter = index === undefined ? writer : `${writer} → [${index}]`
   }
 
-  values(): Record<string, TagValue> {
-    const out: Record<string, TagValue> = {}
-    for (const entry of this.entries.values()) out[entry.decl.name] = entry.value
+  values(): Record<string, TagSnapshotValue> {
+    const out: Record<string, TagSnapshotValue> = {}
+    for (const entry of this.entries.values()) {
+      out[entry.decl.name] = entry.elements ? [...entry.elements] : entry.value
+    }
     return out
   }
 
@@ -76,7 +114,8 @@ export class TagTable {
   reset(): void {
     this.forced.clear()
     for (const entry of this.entries.values()) {
-      entry.value = entry.decl.type === 'BOOL' ? false : 0
+      entry.value = isBool(entry.decl) ? false : 0
+      entry.elements = entry.decl.arrayLength === undefined ? null : new Array<number>(entry.decl.arrayLength).fill(0)
       entry.lastWriter = null
     }
   }

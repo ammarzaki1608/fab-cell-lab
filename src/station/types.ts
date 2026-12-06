@@ -1,11 +1,16 @@
-export type TagType = 'BOOL' | 'INT' | 'DINT' | 'REAL' | 'TIME'
+export type ScalarType = 'BOOL' | 'INT' | 'DINT' | 'REAL' | 'TIME'
+export type TagType = ScalarType
 export type TagDirection = 'input' | 'output' | 'memory'
 export type TagValue = boolean | number
+/** Arrays of numbers are one Tag, so a Snapshot may hold a list. */
+export type TagSnapshotValue = TagValue | readonly number[]
 
 export interface TagDecl {
   readonly name: string
   readonly type: TagType
   readonly direction: TagDirection
+  /** When set, the Tag is a one-dimensional array of numbers with this length. */
+  readonly arrayLength?: number
 }
 
 export interface CellConfig {
@@ -32,9 +37,17 @@ export interface LoadedProgram {
   readonly statementCount: number
 }
 
+/** A fault at run time: the Program did something the Station refuses to continue. */
+export interface StationFault {
+  readonly scan: number
+  readonly simTimeMs: number
+  readonly line: number | null
+  readonly message: string
+}
+
 export interface ScanSnapshot {
   readonly scan: number
   readonly simTimeMs: number
-  readonly values: Readonly<Record<string, TagValue>>
+  readonly values: Readonly<Record<string, TagSnapshotValue>>
   readonly lastWriter: Readonly<Record<string, string | null>>
 }

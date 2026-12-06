@@ -1,13 +1,85 @@
-import type { Expr, ProgramAst, Statement } from './ast'
-import type { Diagnostic, TagDecl, TagType } from '../types'
+import type { BinaryOp, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
+import type { Diagnostic, ScalarType, TagDecl } from '../types'
 
-export interface CheckedAssign extends Statement {
-  readonly targetTag: TagDecl
+/**
+ * A checked expression carries its type, so the interpreter never has to guess
+ * and never has to re-run the type rules at 10 ms per Scan.
+ */
+export type TypedExpr =
+  | { readonly kind: 'literal'; readonly type: ScalarType; readonly value: boolean | number; readonly pos: PosLike }
+  | {
+      readonly kind: 'ref'
+      readonly type: ScalarType
+      readonly name: string
+      readonly index?: TypedExpr | undefined
+      readonly pos: PosLike
+    }
+  | {
+      readonly kind: 'unary'
+      readonly type: ScalarType
+      readonly op: UnaryOp
+      readonly operand: TypedExpr
+      readonly pos: PosLike
+    }
+  | {
+      readonly kind: 'binary'
+      readonly type: ScalarType
+      readonly op: BinaryOp
+      readonly left: TypedExpr
+      readonly right: TypedExpr
+      readonly pos: PosLike
+    }
+  | { readonly kind: 'convert'; readonly type: ScalarType; readonly operand: TypedExpr; readonly pos: PosLike }
+
+interface PosLike {
+  readonly line: number
+  readonly column: number
+  readonly length: number
 }
 
+export type TypedStatement =
+  | {
+      readonly kind: 'assign'
+      readonly name: string
+      readonly type: ScalarType
+      readonly index?: TypedExpr | undefined
+      readonly expr: TypedExpr
+      readonly line: number
+      readonly pos: PosLike
+    }
+  | {
+      readonly kind: 'if'
+      readonly branches: readonly { readonly cond: TypedExpr; readonly body: readonly TypedStatement[] }[]
+      readonly otherwise?: readonly TypedStatement[] | undefined
+      readonly line: number
+    }
+  | {
+      readonly kind: 'case'
+      readonly selector: TypedExpr
+      readonly cases: readonly { readonly labels: readonly number[]; readonly body: readonly TypedStatement[] }[]
+      readonly otherwise?: readonly TypedStatement[] | undefined
+      readonly line: number
+    }
+  | {
+      readonly kind: 'for'
+      readonly name: string
+      readonly from: TypedExpr
+      readonly to: TypedExpr
+      readonly by?: TypedExpr | undefined
+      readonly body: readonly TypedStatement[]
+      readonly line: number
+      readonly pos: PosLike
+    }
+  | {
+      readonly kind: 'while'
+      readonly cond: TypedExpr
+      readonly body: readonly TypedStatement[]
+      readonly line: number
+    }
+
 export interface CheckedProgram {
-  readonly statements: readonly CheckedAssign[]
-  readonly tagNames: readonly string[]
+  readonly statements: readonly TypedStatement[]
+  readonly statementCount: number
 }
 
 export class CheckError extends Error {
@@ -16,59 +88,379 @@ export class CheckError extends Error {
   }
 }
 
+const RANK: Record<string, number> = { BOOL: 0, INT: 1, DINT: 2, REAL: 3 }
+const NUMERIC: readonly ScalarType[] = ['INT', 'DINT', 'REAL']
+
+export const isNumeric = (type: ScalarType): boolean => NUMERIC.includes(type)
+
+const label = (type: ScalarType): string =>
+  type === 'BOOL'
+    ? 'a BOOL'
+    : type === 'TIME'
+      ? 'a TIME'
+      : type === 'REAL'
+        ? 'a REAL'
+        : `an ${type}`
+
+/** The wider of two numeric types: INT → DINT → REAL. */
+export function promote(left: ScalarType, right: ScalarType): ScalarType {
+  return RANK[left]! >= RANK[right]! ? left : right
+}
+
 export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram {
   const byName = new Map<string, TagDecl>()
   for (const tag of tags) byName.set(tag.name.toUpperCase(), tag)
-  const diagnostics: Diagnostic[] = []
-  const statements: CheckedAssign[] = []
 
-  const report = (pos: { line: number; column: number; length: number }, message: string) => {
+  const diagnostics: Diagnostic[] = []
+  let statementCount = 0
+
+  const report = (pos: PosLike, message: string): void => {
     diagnostics.push({ line: pos.line, column: pos.column, length: Math.max(pos.length, 1), message })
   }
 
-  const checkExpr = (expr: Expr): void => {
+  const unknown = (name: string, pos: PosLike): null => {
+    report(pos, `Unknown Tag '${name}'. Declare it in the Tag Table first.`)
+    return null
+  }
+
+  const checkExpr = (expr: import('./ast').Expr): TypedExpr | null => {
     switch (expr.kind) {
-      case 'bool':
-        return
+      case 'literal': {
+        const literal = expr.literal
+        if (literal.kind === 'bool') return { kind: 'literal', type: 'BOOL', value: literal.value, pos: expr.pos }
+        if (literal.kind === 'time') return { kind: 'literal', type: 'TIME', value: literal.ms, pos: expr.pos }
+        return { kind: 'literal', type: literal.tagType, value: literal.value, pos: expr.pos }
+      }
+
       case 'ref': {
         const tag = byName.get(expr.name.toUpperCase())
-        if (!tag) {
-          report(expr.pos, `Unknown Tag '${expr.name}'. Declare it in the Tag Table first.`)
-          return
+        if (!tag) return unknown(expr.name, expr.pos)
+
+        let index: TypedExpr | undefined
+        if (expr.index) {
+          const checked = checkExpr(expr.index)
+          if (!checked) return null
+          if (checked.type !== 'INT' && checked.type !== 'DINT') {
+            report(checked.pos, `An array index must be an INT or DINT, but this is ${label(checked.type)}.`)
+            return null
+          }
+          index = checked
         }
-        if (tag.type !== 'BOOL') {
-          report(expr.pos, `Expected BOOL but '${tag.name}' is ${tag.type}.`)
+
+        if (tag.arrayLength !== undefined && index === undefined) {
+          report(
+            expr.pos,
+            `'${tag.name}' is an array of ${tag.arrayLength}. Index it, for example ${tag.name}[0].`,
+          )
+          return null
         }
-        return
+        if (tag.arrayLength === undefined && index !== undefined) {
+          report(expr.pos, `'${tag.name}' is not an array, so it cannot be indexed.`)
+          return null
+        }
+        return { kind: 'ref', type: tag.type, name: tag.name, index, pos: expr.pos }
       }
-      case 'not':
-        checkExpr(expr.operand)
-        return
-      case 'binary':
-        checkExpr(expr.left)
-        checkExpr(expr.right)
-        return
+
+      case 'convert': {
+        const operand = checkExpr(expr.operand)
+        if (!operand) return null
+        if (!isNumeric(operand.type) || !isNumeric(expr.to)) {
+          report(
+            expr.pos,
+            `${expr.to}(…) converts numbers; ${label(operand.type)} cannot be converted to ${label(expr.to)}.`,
+          )
+          return null
+        }
+        return { kind: 'convert', type: expr.to, operand, pos: expr.pos }
+      }
+
+      case 'unary': {
+        const operand = checkExpr(expr.operand)
+        if (!operand) return null
+        if (expr.op === 'NOT') {
+          if (operand.type !== 'BOOL') {
+            report(operand.pos, `NOT needs a BOOL, but this is ${label(operand.type)}.`)
+            return null
+          }
+          return { kind: 'unary', type: 'BOOL', op: 'NOT', operand, pos: expr.pos }
+        }
+        if (!isNumeric(operand.type)) {
+          report(operand.pos, `A minus sign needs a number, but this is ${label(operand.type)}.`)
+          return null
+        }
+        return { kind: 'unary', type: operand.type, op: 'NEG', operand, pos: expr.pos }
+      }
+
+      case 'binary': {
+        const left = checkExpr(expr.left)
+        const right = checkExpr(expr.right)
+        if (!left || !right) return null
+        return checkBinary(expr.op, left, right, report)
+      }
     }
   }
 
-  for (const statement of ast.statements) {
-    const targetTag = byName.get(statement.target.toUpperCase())
-    if (!targetTag) {
-      report(statement.targetPos, `Unknown Tag '${statement.target}' on the left of ':='.`)
-      continue
+  const checkStatements = (statements: readonly Statement[]): TypedStatement[] => {
+    const out: TypedStatement[] = []
+    for (const statement of statements) {
+      const checked = checkStatement(statement)
+      if (checked) out.push(...checked)
     }
-    if (targetTag.direction === 'input') {
-      report(statement.targetPos, `'${targetTag.name}' is an input written by the Cell; a Program cannot write it.`)
-      continue
-    }
-    if (targetTag.type !== 'BOOL') {
-      report(statement.targetPos, `Expected BOOL but '${targetTag.name}' is ${targetTag.type as TagType}.`)
-      continue
-    }
-    checkExpr(statement.expr)
-    statements.push({ ...statement, targetTag })
+    return out
   }
 
+  const checkTarget = (target: TargetRef, purpose: 'write' | 'loop'): { decl: TagDecl; index?: TypedExpr | undefined } | null => {
+    const decl = byName.get(target.name.toUpperCase())
+    if (!decl) return unknown(target.name, target.pos)
+
+    let index: TypedExpr | undefined
+    if (target.index) {
+      const checked = checkExpr(target.index)
+      if (!checked) return null
+      if (checked.type !== 'INT' && checked.type !== 'DINT') {
+        report(checked.pos, `An array index must be an INT or DINT, but this is ${label(checked.type)}.`)
+        return null
+      }
+      index = checked
+    }
+
+    if (decl.arrayLength !== undefined && index === undefined) {
+      report(target.pos, `'${decl.name}' is an array. Assign one element at a time, for example ${decl.name}[0].`)
+      return null
+    }
+    if (decl.arrayLength === undefined && index !== undefined) {
+      report(target.pos, `'${decl.name}' is not an array, so it cannot be indexed.`)
+      return null
+    }
+    if (purpose === 'write' && decl.direction === 'input') {
+      report(target.pos, `'${decl.name}' is an input written by the Cell; a Program cannot write it.`)
+      return null
+    }
+    if (purpose === 'loop' && decl.type !== 'INT' && decl.type !== 'DINT') {
+      report(target.pos, `A FOR loop counts with an INT or DINT Tag, but '${decl.name}' is ${label(decl.type)}.`)
+      return null
+    }
+    return { decl, index }
+  }
+
+  const checkStatement = (statement: Statement): TypedStatement[] => {
+    statementCount += 1
+
+    switch (statement.kind) {
+      case 'assign': {
+        const target = checkTarget(statement.target, 'write')
+        const expr = checkExpr(statement.expr)
+        if (!target || !expr) return []
+        const assigned = assignable(expr, target.decl, report)
+        if (!assigned) return []
+        return [
+          {
+            kind: 'assign',
+            name: target.decl.name,
+            type: target.decl.type,
+            index: target.index,
+            expr: assigned,
+            line: statement.line,
+            pos: statement.target.pos,
+          },
+        ]
+      }
+
+      case 'if': {
+        const branches = statement.branches.map((branch) => ({
+          cond: checkCond(branch.cond, 'IF'),
+          body: checkStatements(branch.body),
+        }))
+        const otherwise = statement.otherwise ? checkStatements(statement.otherwise) : undefined
+        const usable = branches.filter((branch): branch is { cond: TypedExpr; body: TypedStatement[] } => branch.cond !== null)
+        return [{ kind: 'if', branches: usable, otherwise, line: statement.line }]
+      }
+
+      case 'case': {
+        const selector = checkExpr(statement.selector)
+        if (!selector) return []
+        if (selector.type !== 'INT' && selector.type !== 'DINT') {
+          report(selector.pos, `A CASE selector must be an INT or DINT, but this is ${label(selector.type)}.`)
+          return []
+        }
+        return [
+          {
+            kind: 'case',
+            selector,
+            cases: statement.cases.map((entry) => ({ labels: entry.labels, body: checkStatements(entry.body) })),
+            otherwise: statement.otherwise ? checkStatements(statement.otherwise) : undefined,
+            line: statement.line,
+          },
+        ]
+      }
+
+      case 'for': {
+        const target = checkTarget(statement.variable, 'loop')
+        const from = checkExpr(statement.from)
+        const to = checkExpr(statement.to)
+        const by = statement.by ? (checkExpr(statement.by) ?? undefined) : undefined
+        const body = checkStatements(statement.body)
+        if (!target || !from || !to || (statement.by && !by)) return []
+        for (const bound of [from, to, ...(by ? [by] : [])]) {
+          if (!isNumeric(bound.type)) {
+            report(bound.pos, `A FOR loop bound must be a number, but this is ${label(bound.type)}.`)
+            return []
+          }
+        }
+        return [
+          {
+            kind: 'for',
+            name: target.decl.name,
+            from,
+            to,
+            by,
+            body,
+            line: statement.line,
+            pos: statement.variable.pos,
+          },
+        ]
+      }
+
+      case 'while': {
+        const cond = checkCond(statement.cond, 'WHILE')
+        const body = checkStatements(statement.body)
+        return cond ? [{ kind: 'while', cond, body, line: statement.line }] : []
+      }
+    }
+  }
+
+  function checkCond(cond: import('./ast').Expr, form: string): TypedExpr | null {
+    const checked = checkExpr(cond)
+    if (!checked) return null
+    if (checked.type !== 'BOOL') {
+      report(checked.pos, `The ${form} condition must be a BOOL, but this is ${label(checked.type)}.`)
+      return null
+    }
+    return checked
+  }
+
+  /** Reports a narrowing or a type-family mismatch, and returns the expression to keep. */
+  const assignable = (expr: TypedExpr, decl: TagDecl, reportFn: typeof report): TypedExpr | null => {
+    if (expr.type === decl.type) return expr
+
+    if (isNumeric(expr.type) && isNumeric(decl.type)) {
+      if (RANK[expr.type]! <= RANK[decl.type]!) return expr
+      reportFn(
+        expr.pos,
+        `Cannot assign ${label(expr.type)} to '${decl.name}', which is ${label(decl.type)}. ` +
+          `Use ${decl.type}(…) to convert it on purpose, or widen the Tag to ${expr.type} in the Tag Table.`,
+      )
+      return null
+    }
+
+    if (decl.type === 'TIME' || expr.type === 'TIME') {
+      reportFn(
+        expr.pos,
+        `Cannot assign ${label(expr.type)} to '${decl.name}', which is ${label(decl.type)}. ` +
+          'A TIME is not a plain number, and only TIME(…) arithmetic produces one.',
+      )
+      return null
+    }
+
+    reportFn(expr.pos, `Cannot assign ${label(expr.type)} to '${decl.name}', which is ${label(decl.type)}.`)
+    return null
+  }
+
+  const statements = checkStatements(ast.statements)
   if (diagnostics.length > 0) throw new CheckError(diagnostics)
-  return { statements, tagNames: [...byName.values()].map((tag) => tag.name) }
+  return { statements, statementCount }
+}
+
+function checkBinary(
+  op: BinaryOp,
+  left: TypedExpr,
+  right: TypedExpr,
+  report: (pos: PosLike, message: string) => void,
+): TypedExpr | null {
+  const pos = left.pos
+  const kindOf = (type: ScalarType): string => (type === 'TIME' ? 'a TIME' : RANK[type] === undefined ? type : `a ${type}`)
+
+  if (op === 'AND' || op === 'OR' || op === 'XOR') {
+    for (const side of [left, right]) {
+      if (side.type !== 'BOOL') {
+        report(side.pos, `${op} links BOOLs, but this is ${kindOf(side.type)}. Compare numbers with > or = instead.`)
+        return null
+      }
+    }
+    return { kind: 'binary', type: 'BOOL', op, left, right, pos }
+  }
+
+  if (op === '=' || op === '<>') {
+    if (left.type !== right.type && !(isNumeric(left.type) && isNumeric(right.type))) {
+      report(pos, `Cannot compare ${kindOf(left.type)} with ${kindOf(right.type)}.`)
+      return null
+    }
+    return { kind: 'binary', type: 'BOOL', op, left, right, pos }
+  }
+
+  if (op === '<' || op === '>' || op === '<=' || op === '>=') {
+    const comparable =
+      (isNumeric(left.type) && isNumeric(right.type)) || (left.type === 'TIME' && right.type === 'TIME')
+    if (!comparable) {
+      report(pos, `Cannot compare ${kindOf(left.type)} with ${kindOf(right.type)} using ${op}.`)
+      return null
+    }
+    return { kind: 'binary', type: 'BOOL', op, left, right, pos }
+  }
+
+  if (op === 'MOD') {
+    if (!isNumeric(left.type) || !isNumeric(right.type) || left.type === 'REAL' || right.type === 'REAL') {
+      report(pos, 'MOD works on INT and DINT only.')
+      return null
+    }
+    return { kind: 'binary', type: promote(left.type, right.type), op, left, right, pos }
+  }
+
+  // Arithmetic: + - * /
+  if (left.type === 'TIME' || right.type === 'TIME') {
+    const result = checkTimeArithmetic(op, left, right)
+    if (!result) {
+      report(
+        pos,
+        op === '*' || op === '/'
+          ? 'TIME arithmetic allows TIME × a number and TIME ÷ a number. Multiply a number by a number first.'
+          : `Cannot mix a TIME with ${kindOf(left.type === 'TIME' ? right.type : left.type)} using ${op}. ` +
+            'Add a TIME to a TIME, or convert the number with TIME(…).',
+      )
+      return null
+    }
+    return result
+  }
+
+  if (!isNumeric(left.type) || !isNumeric(right.type)) {
+    const bad = !isNumeric(left.type) ? left : right
+    report(
+      bad.pos,
+      `${op} needs numbers, but this is ${kindOf(bad.type)}. ` +
+        (bad.type === 'BOOL' ? 'Use AND, OR or NOT for Bools.' : ''),
+    )
+    return null
+  }
+
+  return { kind: 'binary', type: promote(left.type, right.type), op, left, right, pos }
+}
+
+function checkTimeArithmetic(op: BinaryOp, left: TypedExpr, right: TypedExpr): TypedExpr | null {
+  const pos = left.pos
+  const time = (expr: TypedExpr) => expr.type === 'TIME'
+  if ((op === '+' || op === '-') && time(left) && time(right)) {
+    return { kind: 'binary', type: 'TIME', op, left, right, pos }
+  }
+  if (op === '*') {
+    if (time(left) && isNumeric(right.type) && right.type !== 'REAL') {
+      return { kind: 'binary', type: 'TIME', op, left, right, pos }
+    }
+    if (time(right) && isNumeric(left.type) && left.type !== 'REAL') {
+      return { kind: 'binary', type: 'TIME', op, left, right, pos }
+    }
+  }
+  if (op === '/' && time(left) && isNumeric(right.type) && right.type !== 'REAL') {
+    return { kind: 'binary', type: 'TIME', op, left, right, pos }
+  }
+  return null
 }

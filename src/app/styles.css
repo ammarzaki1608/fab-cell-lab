@@ -24,6 +24,47 @@ h1 { font-size: 17px; margin: 0; letter-spacing: 0.2px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b949e; margin: 0 0 8px; }
 .tagline { margin: 2px 0 0; font-size: 12px; color: #8b949e; }
 
+.editor-shell {
+  position: relative; flex: 1 1 auto; min-height: 220px; overflow: hidden;
+  border: 1px solid #30363d; border-radius: 6px; background: #0b1017;
+}
+.editor-shell .editor-highlight,
+.editor-shell .editor-input {
+  position: absolute; inset: 0; margin: 0; padding: 10px 12px;
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre; overflow: auto; tab-size: 2; border: 0;
+}
+.editor-shell .editor-highlight { pointer-events: none; color: #c9d1d9; }
+.editor-shell .editor-input {
+  background: transparent; color: transparent; caret-color: #e6edf3; resize: none; outline: none;
+}
+.editor-shell .editor-input::selection { background: rgba(56, 139, 253, 0.35); }
+
+.editor-highlight .kw { color: #ff7b72; font-weight: 600; }
+.editor-highlight .type { color: #d2a8ff; }
+.editor-highlight .num { color: #79c0ff; }
+.editor-highlight .time { color: #56d364; }
+.editor-highlight .bool { color: #ffa657; }
+.editor-highlight .op { color: #ff7b72; }
+.editor-highlight .comment { color: #6e7681; font-style: italic; }
+.editor-highlight .diag {
+  text-decoration: underline wavy #f85149;
+  text-underline-offset: 3px;
+  background: rgba(248, 81, 73, 0.12);
+}
+
+.fault {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 6px;
+  border: 1px solid #f85149; background: rgba(248, 81, 73, 0.12);
+  color: #ffdcd7; font-size: 12px; line-height: 1.5;
+}
+.fault strong { color: #ff9c94; }
+
+.diagnostics .where {
+  display: inline-block; min-width: 34px; padding: 0 4px; border-radius: 3px;
+  background: #21262d; color: #8b949e; font-variant-numeric: tabular-nums;
+}
+
 .editor {
   flex: 1;
   min-height: 200px;

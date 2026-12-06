@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ScanSnapshot, TagValue } from '../station'
+import type { ScanSnapshot, StationFault, TagValue } from '../station'
 import type { ClientMessage, WorkerMessage } from './protocol'
 
 const emptySnapshot: ScanSnapshot = { scan: 0, simTimeMs: 0, values: {}, lastWriter: {} }
@@ -14,6 +14,7 @@ export function useStation() {
   const [forced, setForced] = useState<readonly string[]>([])
   const [range, setRange] = useState<{ first: number; last: number }>({ first: 0, last: 0 })
   const [inspected, setInspected] = useState<ScanSnapshot | null>(null)
+  const [fault, setFault] = useState<StationFault | null>(null)
 
   useEffect(() => {
     const worker = new Worker(new URL('./stationWorker.ts', import.meta.url), { type: 'module' })
@@ -26,6 +27,7 @@ export function useStation() {
         setSpeed(message.speed)
         setForced(message.forced)
         setRange({ first: message.firstScan, last: message.lastScan })
+        setFault(message.fault)
       } else if (message.type === 'inspected') {
         setInspected(message.snapshot)
       } else if (message.type === 'loaded') {
@@ -48,6 +50,7 @@ export function useStation() {
       forced,
       range,
       inspected,
+      fault,
       load: (source: string) => send({ type: 'load', source }),
       run: (value: boolean) => send({ type: 'run', running: value }),
       setSpeed: (value: number) => send({ type: 'speed', speed: value }),
@@ -58,6 +61,6 @@ export function useStation() {
       clearInspection: () => setInspected(null),
       reset: () => send({ type: 'reset' }),
     }),
-    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, send],
+    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, send],
   )
 }

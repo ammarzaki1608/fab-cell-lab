@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
-import { loadPortDoorCell } from '../station'
+import { useEffect, useMemo, useState } from 'react'
+import { compileProgram, loadPortDoorCell, type Diagnostic } from '../station'
+import { Editor } from './Editor'
 import { Scene } from './Scene'
 import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
 
 const CELL = loadPortDoorCell
-const INITIAL_VALUES: Record<string, boolean | number> = Object.fromEntries(
-  CELL.tags.map((tag) => [tag.name, tag.type === 'BOOL' ? false : 0]),
+const INITIAL_VALUES: Record<string, boolean | number | readonly number[]> = Object.fromEntries(
+  CELL.tags.map((tag) => [tag.name, tag.arrayLength === undefined ? (tag.type === 'BOOL' ? false : 0) : new Array<number>(tag.arrayLength).fill(0)]),
 )
 const STARTER =
   '// The load port door opens while OPEN is pressed and nothing is interlocked.\nDoorOpenCmd := OpenBtn AND NOT Interlock;\n'
@@ -15,6 +16,17 @@ export default function App() {
   const station = useStation()
   const [source, setSource] = useState(STARTER)
   const [scrubTo, setScrubTo] = useState<number | null>(null)
+  const [liveDiagnostics, setLiveDiagnostics] = useState<readonly Diagnostic[]>([])
+
+  // The editor checks the Program as it is typed, with the same checker the
+  // Station runs — so nothing loads that the learner has not already seen fail.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const result = compileProgram(source, CELL.tags)
+      setLiveDiagnostics(result.ok ? [] : result.diagnostics)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [source])
 
   const shown = station.inspected ?? station.snapshot
   const values = { ...INITIAL_VALUES, ...shown.values }
@@ -44,13 +56,7 @@ export default function App() {
           <h1>Fab Cell Lab</h1>
           <p className="tagline">Load port door · Lab 0</p>
         </header>
-        <textarea
-          className="editor"
-          value={source}
-          spellCheck={false}
-          onChange={(event) => setSource(event.target.value)}
-          aria-label="Structured Text program"
-        />
+        <Editor source={source} diagnostics={liveDiagnostics} onChange={setSource} onLoad={() => station.load(source)} />
         <div className="controls">
           <button onClick={() => station.load(source)}>Load</button>
           <button className={station.running ? 'primary' : ''} onClick={() => station.run(!station.running)}>
@@ -71,11 +77,20 @@ export default function App() {
             onChange={(event) => station.setSpeed(Number(event.target.value))}
           />
         </label>
-        {station.diagnostics.length > 0 && (
+        {station.fault && (
+          <p className="fault">
+            <strong>Scan stopped{station.fault.line ? ` at line ${station.fault.line}` : ''}.</strong>{' '}
+            {station.fault.message}
+          </p>
+        )}
+        {(liveDiagnostics.length > 0 || station.diagnostics.length > 0) && (
           <ul className="diagnostics">
-            {station.diagnostics.map((diagnostic, index) => (
+            {(liveDiagnostics.length > 0 ? liveDiagnostics : station.diagnostics).map((diagnostic, index) => (
               <li key={index}>
-                line {diagnostic.line}, column {diagnostic.column}: {diagnostic.message}
+                <span className="where">
+                  {diagnostic.line}:{diagnostic.column}
+                </span>{' '}
+                {diagnostic.message}
               </li>
             ))}
           </ul>
@@ -119,6 +134,8 @@ export default function App() {
                         {value === true ? 'TRUE' : 'FALSE'}
                         {isForced && <span className="badge">forced</span>}
                       </button>
+                    ) : Array.isArray(value) ? (
+                      <code>[{value.join(', ')}]</code>
                     ) : typeof value === 'number' ? (
                       value.toFixed(3)
                     ) : value === true ? (

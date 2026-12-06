@@ -1,4 +1,4 @@
-import type { Diagnostic, ScanSnapshot, Station } from '../station'
+import type { Diagnostic, ScanSnapshot, Station, StationFault } from '../station'
 import type { ClientMessage, WorkerMessage } from './protocol'
 
 export interface SessionState {
@@ -10,6 +10,7 @@ export interface SessionState {
   readonly forced: readonly string[]
   readonly firstScan: number
   readonly lastScan: number
+  readonly fault: StationFault | null
 }
 
 export interface Session {
@@ -35,6 +36,7 @@ export function createSession(station: Station): Session {
       forced: station.forcedTags(),
       firstScan: history[0]?.scan ?? 0,
       lastScan: history[history.length - 1]?.scan ?? 0,
+      fault: station.fault(),
     }
   }
 
@@ -78,7 +80,11 @@ export function createSession(station: Station): Session {
       }
     },
     tick(wallMs: number): WorkerMessage {
-      if (running) station.advanceByMs(Math.min(wallMs, 100) * speed)
+      if (running) {
+        station.advanceByMs(Math.min(wallMs, 100) * speed)
+        // A fault stops the Station where it is; the session stops with it.
+        if (station.fault()) running = false
+      }
       const history = station.history()
       return {
         type: 'state',
@@ -88,6 +94,7 @@ export function createSession(station: Station): Session {
         forced: station.forcedTags(),
         firstScan: history[0]?.scan ?? 0,
         lastScan: history[history.length - 1]?.scan ?? 0,
+        fault: station.fault(),
       }
     },
   }
