@@ -159,3 +159,43 @@ the period is the time base for every block that measures time.
 
 _Avoid_: "cycle time" (that is how long a Scan takes to run, which is different
 from how much Sim Time it advances).
+
+## Lab
+
+One graded exercise: a briefing, the Tags it gives you, a starting Program, a
+reference solution and a set of Test Cases. A Lab is data — no code is written
+per Lab.
+
+_Avoid_: "lesson", "exercise", "tutorial" — a Lab has a verdict.
+
+## Test Case
+
+One assertion about machine behaviour, expressed as steps: drive an input, let
+Sim Time pass, check a Tag. A Lab's Cases are the specification the learner has
+to meet, and they are written before the reference solution.
+
+_Avoid_: "test" (that is what we write in code), "question".
+
+## Autograder
+
+The headless runner that executes every Test Case of a Lab against the learner's
+Program on a fresh Station and reports the first failure with its Scan, Tag,
+expected and actual value.
+
+_Avoid_: "checker" (the checker reads types, the Autograder reads behaviour).
+
+## Replay
+
+Re-running a failing Test Case in the visible Cell at 0.25× speed, from Scan 0,
+stopping where the Cell disagrees with the Case.
+
+_Avoid_: "playback", "animation" — a Replay is an execution of the learner's own
+Program, not a recording.
+
+## Permissive
+
+A condition that must be true before an action is allowed, and that is
+re-checked on every Scan. Losing one mid-motion must stop the motion.
+
+_Avoid_: "interlock" is the mechanism that enforces a permissive — the door
+interlock enforces the robot-home permissive. Use each for its own job.

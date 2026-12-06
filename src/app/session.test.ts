@@ -96,3 +96,104 @@ describe('Station session: the protocol the UI talks to', () => {
     expect(session.state.snapshot.values.DoorOpenCmd).toBe(true)
   })
 })
+
+describe('Session: replaying a failing Test Case in the visible Cell', () => {
+  const SAFE = 'DoorOpenCmd := OpenBtn AND RobotHome AND NOT TransferActive;'
+  const OPEN_CASE = [
+    { kind: 'set' as const, tag: 'OpenBtn', value: true, note: 'operator presses OPEN' },
+    {
+      kind: 'check' as const,
+      label: 'the door should open',
+      expect: { kind: 'becomes' as const, tag: 'DoorOpenSensor', value: true, withinMs: 2000 },
+    },
+  ]
+
+  const tickUntilDone = (session: ReturnType<typeof start>, limit = 400) => {
+    for (let index = 0; index < limit; index += 1) {
+      if (session.state.replay === null) return index
+      session.tick(100)
+    }
+    return limit
+  }
+
+  it('reloads the Program, starts from Scan 0 and slows the clock', () => {
+    const session = start()
+    session.handle({ type: 'load', source: SAFE })
+    session.handle({ type: 'run', running: true })
+    session.tick(50)
+
+    session.handle({ type: 'replay', caseTitle: 'Opens when safe', steps: OPEN_CASE })
+
+    expect(session.state.speed).toBe(0.25)
+    expect(session.state.running).toBe(false)
+    expect(session.state.snapshot.scan).toBe(0)
+    // The set has already been applied, so the replay is waiting on the check.
+    expect(session.state.replay).toEqual({
+      caseTitle: 'Opens when safe',
+      step: 2,
+      total: 2,
+      label: 'the door should open',
+      stuck: false,
+    })
+  })
+
+  it('advances at a quarter speed and reaches the end of a passing Case', () => {
+    const session = start()
+    session.handle({ type: 'load', source: SAFE })
+    session.handle({ type: 'replay', caseTitle: 'case', steps: OPEN_CASE })
+
+    session.tick(100)
+    expect(session.state.snapshot.simTimeMs).toBe(25)
+
+    tickUntilDone(session)
+    expect(session.state.replay).toBeNull()
+    expect(session.state.snapshot.values.DoorOpenSensor).toBe(true)
+  })
+
+  it('stops at the point the Cell disagrees with the Case, keeping the label', () => {
+    const session = start()
+    session.handle({ type: 'load', source: 'DoorOpenCmd := FALSE;' })
+    session.handle({ type: 'replay', caseTitle: 'case', steps: OPEN_CASE })
+
+    tickUntilDone(session)
+
+    expect(session.state.replay?.stuck).toBe(true)
+    expect(session.state.replay?.label).toBe('the door should open')
+    expect(session.state.snapshot.simTimeMs).toBeGreaterThanOrEqual(2000)
+    // A stuck replay is frozen: further ticks do not move the Sim.
+    const frozen = session.state.snapshot.simTimeMs
+    session.tick(100)
+    expect(session.state.snapshot.simTimeMs).toBe(frozen)
+  })
+})
+
+describe('Session: a frozen replay shows the failure, not just the verdict', () => {
+  it('runs the whole "must stay" window instead of stopping on the first bad Scan', () => {
+    const session = start()
+    // The starting Program: the door opens during a transfer.
+    session.handle({ type: 'load', source: 'DoorOpenCmd := OpenBtn;' })
+    session.handle({
+      type: 'replay',
+      caseTitle: 'Stays shut while a transfer is running',
+      steps: [
+        { kind: 'set', tag: 'TransferActive', value: true },
+        { kind: 'set', tag: 'OpenBtn', value: true },
+        {
+          kind: 'check',
+          label: 'the command must stay FALSE',
+          expect: { kind: 'stays', tag: 'DoorOpenCmd', value: false, forMs: 500 },
+        },
+        { kind: 'check', label: 'never reached', expect: { kind: 'equals', tag: 'DoorOpenCmd', value: true } },
+      ],
+    })
+
+    for (let index = 0; index < 200 && session.state.replay?.stuck !== true; index += 1) session.tick(100)
+
+    // The window ran to its end (500 ms at 0.25×), so the learner saw the door
+    // open, and the replay stops on the Case that graded as a failure at Scan 2.
+    expect(session.state.replay?.stuck).toBe(true)
+    expect(session.state.replay?.label).toBe('the command must stay FALSE')
+    expect(session.state.snapshot.simTimeMs).toBeGreaterThanOrEqual(500)
+    expect(session.state.snapshot.values.DoorOpenSensor).toBe(true)
+  })
+})

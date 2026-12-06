@@ -1,5 +1,24 @@
-import type { Diagnostic, ScanSnapshot, Station, StationFault } from '../station'
-import type { ClientMessage, WorkerMessage } from './protocol'
+import type { Diagnostic, LabStep, ScanSnapshot, Station, StationFault } from '../station'
+import type { ClientMessage, ReplayStatus, WorkerMessage } from './protocol'
+
+const same = (left: unknown, right: unknown): boolean => {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => item === right[index])
+  }
+  return left === right
+}
+
+interface Replay {
+  readonly caseTitle: string
+  readonly steps: readonly LabStep[]
+  index: number
+  /** Time left in the step that is currently holding the replay. */
+  waitMs: number
+  label: string | null
+  stuck: boolean
+  /** A "must stay" check saw the wrong value; reported when its window ends. */
+  violated: boolean
+}
 
 export interface SessionState {
   readonly running: boolean
@@ -11,6 +30,7 @@ export interface SessionState {
   readonly firstScan: number
   readonly lastScan: number
   readonly fault: StationFault | null
+  readonly replay: ReplayStatus | null
 }
 
 export interface Session {
@@ -24,6 +44,42 @@ export function createSession(station: Station): Session {
   let speed = 1
   let loaded = false
   let diagnostics: readonly Diagnostic[] = []
+  let lastSource: string | null = null
+  let replay: Replay | null = null
+
+  const replayStatus = (): ReplayStatus | null =>
+    replay === null
+      ? null
+      : {
+          caseTitle: replay.caseTitle,
+          step: Math.min(replay.index + 1, replay.steps.length),
+          total: replay.steps.length,
+          label: replay.label,
+          stuck: replay.stuck,
+        }
+
+  /** Enter the step at `index`, loading its wait budget. */
+  const enterStep = (state: Replay): void => {
+    const step = state.steps[state.index]
+    state.label = step === undefined ? null : step.kind === 'check' ? step.label : (step.note ?? state.label)
+    if (step === undefined) return
+    state.waitMs =
+      step.kind === 'advance'
+        ? step.ms
+        : step.kind === 'check'
+          ? step.expect.kind === 'becomes'
+            ? step.expect.withinMs
+            : step.expect.kind === 'stays'
+              ? step.expect.forMs
+              : 0
+          : 0
+    // A set is immediate: apply it on entry, then move on.
+    if (step.kind === 'set') {
+      station.setInput(step.tag, step.value)
+      state.index += 1
+      enterStep(state)
+    }
+  }
 
   const state = (): SessionState => {
     const history = station.history()
@@ -37,7 +93,58 @@ export function createSession(station: Station): Session {
       firstScan: history[0]?.scan ?? 0,
       lastScan: history[history.length - 1]?.scan ?? 0,
       fault: station.fault(),
+      replay: replayStatus(),
     }
+  }
+
+  /** Walk the Case forward by `advancedMs` of Sim Time. */
+  const runReplay = (state: Replay, advancedMs: number): void => {
+    let guard = 0
+    while (state.index < state.steps.length && !state.stuck && guard < 64) {
+      guard += 1
+      const current = state.steps[state.index]!
+      state.waitMs -= advancedMs
+
+      if (current.kind === 'check') {
+        const expect = current.expect
+        const actual = station.read(expect.tag)
+        if (expect.kind === 'equals') {
+          if (!same(actual, expect.value)) state.stuck = true
+          else state.index += 1
+        } else if (expect.kind === 'becomes') {
+          if (same(actual, expect.value)) state.index += 1
+          else if (state.waitMs <= 0) state.stuck = true
+          else return
+        } else {
+          // A "must stay" check is a window, not an instant: watch the whole of
+          // it, so the learner sees the door open during the transfer, and only
+          // report the disagreement when the window closes.
+          if (!same(actual, expect.value)) state.violated = true
+          if (state.waitMs <= 0) {
+            if (state.violated) {
+              state.stuck = true
+              running = false
+              return
+            }
+            state.index += 1
+          } else {
+            return
+          }
+        }
+        if (state.stuck) return
+        if (state.index < state.steps.length) return
+        enterStep(state)
+        return
+      }
+
+      if (state.waitMs > 0) return
+      state.index += 1
+      enterStep(state)
+      return
+    }
+
+    if (state.index >= state.steps.length) replay = null
+    if (state.stuck) running = false
   }
 
   return {
@@ -47,6 +154,8 @@ export function createSession(station: Station): Session {
     handle(message: ClientMessage): WorkerMessage[] {
       switch (message.type) {
         case 'load': {
+          replay = null
+          lastSource = message.source
           const result = station.load(message.source)
           loaded = result.ok
           diagnostics = result.ok ? [] : result.diagnostics
@@ -74,12 +183,36 @@ export function createSession(station: Station): Session {
           return [{ type: 'inspected', snapshot: station.inspect(message.scan) }]
         case 'reset':
           running = false
+          replay = null
           station.reset()
           return []
+        case 'replay': {
+          if (lastSource === null) return []
+          replay = {
+            caseTitle: message.caseTitle,
+            steps: message.steps,
+            index: 0,
+            waitMs: 0,
+            label: null,
+            stuck: false,
+            violated: false,
+          }
+          running = false
+          // Replay runs on a slowed clock: the point is to watch the door move.
+          speed = 0.25
+          station.reset()
+          station.load(lastSource)
+          enterStep(replay)
+          return []
+        }
       }
     },
     tick(wallMs: number): WorkerMessage {
-      if (running) {
+      const step = replay !== null && !replay.stuck ? Math.min(wallMs, 100) * speed : 0
+      if (step > 0 && replay) {
+        station.advanceByMs(step)
+        runReplay(replay, step)
+      } else if (running) {
         station.advanceByMs(Math.min(wallMs, 100) * speed)
         // A fault stops the Station where it is; the session stops with it.
         if (station.fault()) running = false
@@ -94,6 +227,7 @@ export function createSession(station: Station): Session {
         firstScan: history[0]?.scan ?? 0,
         lastScan: history[history.length - 1]?.scan ?? 0,
         fault: station.fault(),
+        replay: replayStatus(),
       }
     },
   }

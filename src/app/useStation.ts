@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ScanSnapshot, StationFault, TagValue } from '../station'
-import type { ClientMessage, WorkerMessage } from './protocol'
+import type { LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
+import type { ClientMessage, ReplayStatus, WorkerMessage } from './protocol'
+import { createStationClient, type StationClient } from './stationClient'
 
 const emptySnapshot: ScanSnapshot = { scan: 0, simTimeMs: 0, values: {}, lastWriter: {}, instances: {} }
 
 export function useStation() {
-  const workerRef = useRef<Worker | null>(null)
+  const clientRef = useRef<StationClient | null>(null)
   const [snapshot, setSnapshot] = useState<ScanSnapshot>(emptySnapshot)
   const [running, setRunning] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -15,12 +16,10 @@ export function useStation() {
   const [range, setRange] = useState<{ first: number; last: number }>({ first: 0, last: 0 })
   const [inspected, setInspected] = useState<ScanSnapshot | null>(null)
   const [fault, setFault] = useState<StationFault | null>(null)
+  const [replay, setReplay] = useState<ReplayStatus | null>(null)
 
   useEffect(() => {
-    const worker = new Worker(new URL('./stationWorker.ts', import.meta.url), { type: 'module' })
-    workerRef.current = worker
-    worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
-      const message = event.data
+    const client = createStationClient((message: WorkerMessage) => {
       if (message.type === 'state') {
         setSnapshot(message.snapshot)
         setRunning(message.running)
@@ -28,17 +27,19 @@ export function useStation() {
         setForced(message.forced)
         setRange({ first: message.firstScan, last: message.lastScan })
         setFault(message.fault)
+        setReplay(message.replay)
       } else if (message.type === 'inspected') {
         setInspected(message.snapshot)
       } else if (message.type === 'loaded') {
         setLoaded(message.ok)
         setDiagnostics(message.ok ? [] : message.diagnostics)
       }
-    }
-    return () => worker.terminate()
+    })
+    clientRef.current = client
+    return () => client.close()
   }, [])
 
-  const send = useCallback((message: ClientMessage) => workerRef.current?.postMessage(message), [])
+  const send = useCallback((message: ClientMessage) => clientRef.current?.send(message), [])
 
   return useMemo(
     () => ({
@@ -51,6 +52,7 @@ export function useStation() {
       range,
       inspected,
       fault,
+      replay,
       load: (source: string) => send({ type: 'load', source }),
       run: (value: boolean) => send({ type: 'run', running: value }),
       setSpeed: (value: number) => send({ type: 'speed', speed: value }),
@@ -60,7 +62,9 @@ export function useStation() {
       inspect: (scan: number) => send({ type: 'inspect', scan }),
       clearInspection: () => setInspected(null),
       reset: () => send({ type: 'reset' }),
+      startReplay: (caseTitle: string, steps: readonly LabStep[]) =>
+        send({ type: 'replay', caseTitle, steps }),
     }),
-    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, send],
+    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, replay, send],
   )
 }

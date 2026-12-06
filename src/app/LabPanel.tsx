@@ -1,0 +1,112 @@
+import { useState } from 'react'
+import { gradeLab, type Lab, type LabCase, type LabGrade } from '../station'
+
+export interface LabPanelProps {
+  readonly lab: Lab
+  readonly source: string
+  readonly passedIds: readonly string[]
+  readonly onPassed: (ids: readonly string[]) => void
+  readonly onReplay: (testCase: LabCase) => void
+  readonly onLoadStarting: () => void
+  readonly onLoadReference: () => void
+}
+
+export function LabPanel(props: LabPanelProps) {
+  const { lab, source, passedIds, onPassed, onReplay, onLoadStarting, onLoadReference } = props
+  const [grade, setGrade] = useState<LabGrade | null>(null)
+  const [revealed, setRevealed] = useState(false)
+
+  const run = () => {
+    const result = gradeLab(lab, source)
+    setGrade(result)
+    const nowPassed = result.cases.filter((item) => item.passed).map((item) => item.id)
+    onPassed([...new Set([...passedIds, ...nowPassed])])
+  }
+
+  return (
+    <section className="lab">
+      <h2 className="lab__title">
+        Lab {lab.number} · {lab.title}
+      </h2>
+      <ul className="lab__brief">
+        {lab.briefing.map((line, index) => (
+          <li key={index}>{line}</li>
+        ))}
+      </ul>
+      <details className="lab__tags">
+        <summary>Tags this Lab gives you ({lab.allowedTags.length})</summary>
+        <p>{lab.allowedTags.join(' · ')}</p>
+      </details>
+
+      <div className="lab__actions">
+        <button className="primary" onClick={run}>
+          Run Autograder
+        </button>
+        <button onClick={onLoadStarting}>Starting Program</button>
+        {(grade?.passed || passedIds.length === lab.cases.length) && !revealed && (
+          <button
+            onClick={() => {
+              setRevealed(true)
+              onLoadReference()
+            }}
+          >
+            Show reference solution
+          </button>
+        )}
+      </div>
+
+      {grade && (
+        <div className="grade" aria-live="polite">
+          <p className={grade.passed ? 'grade__verdict grade__verdict--pass' : 'grade__verdict grade__verdict--fail'}>
+            {grade.diagnostics
+              ? 'The Program did not load, so no Test Case could run.'
+              : grade.passed
+                ? `All ${grade.cases.length} Test Cases pass.`
+                : `${grade.cases.filter((item) => !item.passed).length} of ${grade.cases.length} Test Cases failing.`}
+          </p>
+
+          {grade.diagnostics && (
+            <ul className="diagnostics">
+              {grade.diagnostics.map((diagnostic, index) => (
+                <li key={index}>
+                  <span className="where">
+                    {diagnostic.line}:{diagnostic.column}
+                  </span>{' '}
+                  {diagnostic.message}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <ol className="cases">
+            {grade.cases.map((result) => {
+              const testCase = lab.cases.find((item) => item.id === result.id)!
+              const everPassed = passedIds.includes(result.id)
+              return (
+                <li key={result.id} className={result.passed ? 'case case--pass' : 'case case--fail'}>
+                  <div className="case__head">
+                    <span className="case__mark">{result.passed ? '✓' : '✗'}</span>
+                    <span className="case__title">{result.title}</span>
+                    {!result.passed && everPassed && <span className="badge">passed before</span>}
+                  </div>
+                  <p className="case__teaches">{testCase.teaches}</p>
+                  {result.failure && (
+                    <div className="case__failure">
+                      <p>
+                        <span className="where">Scan {result.failure.scan}</span> ·{' '}
+                        <code>{result.failure.tag}</code> expected <strong>{result.failure.expected}</strong>, got{' '}
+                        <strong>{result.failure.actual}</strong>
+                      </p>
+                      <p className="case__why">{result.failure.message}</p>
+                      <button onClick={() => onReplay(testCase)}>Replay in the Cell</button>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      )}
+    </section>
+  )
+}

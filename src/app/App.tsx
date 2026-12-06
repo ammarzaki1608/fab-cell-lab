@@ -1,22 +1,47 @@
 import { useEffect, useMemo, useState } from 'react'
-import { compileProgram, loadPortDoorCell, type Diagnostic } from '../station'
+import { compileProgram, lab1, type Diagnostic, type LabCase } from '../station'
 import { Editor } from './Editor'
+import { LabPanel } from './LabPanel'
+import { browserStore, loadProgress, saveProgress } from './progress'
 import { Scene } from './Scene'
 import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
 
-const CELL = loadPortDoorCell
+const LAB = lab1
+const CELL = LAB.cell
+const STORE = browserStore()
+// What each Tag holds before the first Scan: a Cell may declare a start state,
+// and the panel must show that state rather than assuming FALSE.
 const INITIAL_VALUES: Record<string, boolean | number | readonly number[]> = Object.fromEntries(
-  CELL.tags.map((tag) => [tag.name, tag.arrayLength === undefined ? (tag.type === 'BOOL' ? false : 0) : new Array<number>(tag.arrayLength).fill(0)]),
+  CELL.tags.map((tag) => [
+    tag.name,
+    tag.arrayLength !== undefined
+      ? new Array<number>(tag.arrayLength).fill(0)
+      : (tag.initial ?? (tag.type === 'BOOL' ? false : 0)),
+  ]),
 )
-const STARTER =
-  '// The load port door opens while OPEN is pressed and nothing is interlocked.\nDoorOpenCmd := OpenBtn AND NOT Interlock;\n'
 
 export default function App() {
   const station = useStation()
-  const [source, setSource] = useState(STARTER)
+  const [restored] = useState(() => loadProgress(STORE, LAB))
+  const [source, setSource] = useState(restored.source)
+  const [passedIds, setPassedIds] = useState<readonly string[]>(restored.passed)
   const [scrubTo, setScrubTo] = useState<number | null>(null)
   const [liveDiagnostics, setLiveDiagnostics] = useState<readonly Diagnostic[]>([])
+
+  // Progress is written back as the learner works, not on unload: closing the
+  // tab must not cost them the Program they were half way through.
+  useEffect(() => {
+    const timer = setTimeout(() => saveProgress(STORE, LAB, { source, passed: passedIds }), 300)
+    return () => clearTimeout(timer)
+  }, [source, passedIds])
+
+  // A replay runs the Program in the editor, which the learner may not have
+  // loaded yet: grading is headless and does not touch the visible Station.
+  const replayCase = (testCase: LabCase) => {
+    station.load(source)
+    station.startReplay(testCase.title, testCase.steps)
+  }
 
   // The editor checks the Program as it is typed, with the same checker the
   // Station runs — so nothing loads that the learner has not already seen fail.
@@ -54,8 +79,19 @@ export default function App() {
       <section className="pane pane--left">
         <header>
           <h1>Fab Cell Lab</h1>
-          <p className="tagline">Load port door · Lab 0</p>
+          <p className="tagline">
+            Lab {LAB.number} · {LAB.title}
+          </p>
         </header>
+        <LabPanel
+          lab={LAB}
+          source={source}
+          passedIds={passedIds}
+          onPassed={setPassedIds}
+          onReplay={replayCase}
+          onLoadStarting={() => setSource(LAB.starting)}
+          onLoadReference={() => setSource(LAB.reference)}
+        />
         <Editor source={source} diagnostics={liveDiagnostics} onChange={setSource} onLoad={() => station.load(source)} />
         <div className="controls">
           <button onClick={() => station.load(source)}>Load</button>
@@ -106,6 +142,16 @@ export default function App() {
           {(shown.simTimeMs / 1000).toFixed(2)} s sim
           {viewing && <button className="hud__back" onClick={() => { station.clearInspection(); station.run(true) }}>back to live</button>}
         </div>
+        {station.replay && (
+          <div className={`replay ${station.replay.stuck ? 'replay--stuck' : ''}`}>
+            <strong>Replay · {station.replay.caseTitle}</strong>
+            <span>
+              step {station.replay.step}/{station.replay.total}
+            </span>
+            {station.replay.label && <span className="replay__label">{station.replay.label}</span>}
+            {station.replay.stuck && <span className="replay__stuck">the Cell disagrees with the Case here</span>}
+          </div>
+        )}
       </section>
 
       <section className="pane pane--right">

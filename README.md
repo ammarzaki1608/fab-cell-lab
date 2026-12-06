@@ -8,7 +8,9 @@ Live: https://ammarzaki1608.github.io/fab-cell-lab/
 
 ## What exists today
 
-Ticket 01, the walking skeleton: a load port door driven by Structured Text, running in a Web Worker on Sim Time, with a Tag panel and a Scan counter.
+**Lab 1: EFEM door interlock.** Write Structured Text against a real Tag Table, run it on Sim Time with Scan history and forcing, then press **Run Autograder**: seven Test Cases each report pass or fail, and a failure names the Scan, the Tag, the expected and the actual value — with a Replay at 0.25× in the 3D Cell.
+
+The engine behind it: typed Structured Text (BOOL/INT/DINT/REAL/TIME, arrays, IF/CASE/FOR/WHILE, inline Diagnostics), the nine standard function blocks with true instance semantics, deterministic Sim Time in a Web Worker, and Mechanisms that move on Motion Profiles.
 
 ## Architecture
 
@@ -19,14 +21,16 @@ Rules that CI enforces: `src/station` may not import React, three.js or the DOM 
 
 ## Adding a Lab
 
-A Lab is data: briefing, allowed Tags, starting Program, Cell configuration and Test Cases. See `.scratch/fab-cell-lab/spec.md`.
+A Lab is data: briefing, allowed Tags, starting Program, reference solution and Test Cases. No code is written per Lab. See `docs/lab-authoring.md`.
+
+CI refuses a Lab whose reference does not pass, or whose starting Program does not fail — the same rule a learner is graded by.
 
 ## Development
 
 ```sh
 npm install
 npm run dev          # http://localhost:5173/fab-cell-lab/
-npm test
-npm run check:layers
+npm test             # engine, labs, session, UI logic
+npm run check:layers # ADR-0001: src/station stays headless
 npm run build
 ```

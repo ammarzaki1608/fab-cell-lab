@@ -13,6 +13,9 @@ export interface TagDecl {
   readonly direction: TagDirection
   /** When set, the Tag is a one-dimensional array of numbers with this length. */
   readonly arrayLength?: number
+  /** The value the field signal holds before anything drives it. Real I/O
+      has a defined start state, and a Lab step must not have to guess it. */
+  readonly initial?: TagValue
 }
 
 export interface CellConfig {

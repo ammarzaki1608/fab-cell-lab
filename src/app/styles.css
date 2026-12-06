@@ -142,3 +142,32 @@ button.primary:hover { background: #2a7ff5; }
 
 .instances td, .instances th { font-variant-numeric: tabular-nums; font-size: 12px; }
 .instances td:first-child { color: #d2a8ff; }
+
+/* Lab panel: briefing, Autograder verdict, per-Case results. */
+.lab { padding: 10px 14px 6px; border-bottom: 1px solid #2a2a33; }
+.lab__title { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.02em; color: #d2a8ff; }
+.lab__brief { margin: 0 0 8px; padding-left: 16px; color: #b9b9c6; font-size: 12px; line-height: 1.45; }
+.lab__brief li { margin-bottom: 4px; }
+.lab__tags { font-size: 12px; color: #8b8b99; margin-bottom: 8px; }
+.lab__tags p { margin: 4px 0 0; color: #b9b9c6; }
+.lab__actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.grade { border: 1px solid #2a2a33; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
+.grade__verdict { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+.grade__verdict--pass { color: #4ade80; }
+.grade__verdict--fail { color: #f87171; }
+.cases { list-style: none; margin: 0; padding: 0; }
+.case { border-top: 1px solid #24242c; padding: 7px 0; font-size: 12px; }
+.case__head { display: flex; align-items: baseline; gap: 6px; }
+.case__mark { font-weight: 700; }
+.case--pass .case__mark { color: #4ade80; }
+.case--fail .case__mark { color: #f87171; }
+.case__title { color: #e6e6ef; }
+.case__teaches { margin: 3px 0 0 18px; color: #8b8b99; line-height: 1.4; }
+.case__failure { margin: 6px 0 0 18px; padding: 6px 8px; background: #2a1418; border-left: 2px solid #f87171; border-radius: 3px; }
+.case__failure p { margin: 0 0 4px; }
+.case__why { color: #d8b4b4; }
+.case__failure button { margin-top: 2px; }
+.replay { position: absolute; left: 14px; bottom: 14px; max-width: 320px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: rgba(20, 20, 28, 0.88); border: 1px solid #3a3a46; border-radius: 6px; font-size: 12px; }
+.replay--stuck { border-color: #f87171; }
+.replay__label { color: #b9b9c6; }
+.replay__stuck { color: #f87171; }

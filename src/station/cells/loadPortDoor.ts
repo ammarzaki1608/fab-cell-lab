@@ -6,7 +6,9 @@ export const loadPortDoorCell: CellConfig = {
   substepMs: 1,
   tags: [
     { name: 'OpenBtn', type: 'BOOL', direction: 'input' },
-    { name: 'Interlock', type: 'BOOL', direction: 'input' },
+    // Driven by the EFEM in a later ticket; a PLC only ever sees the input.
+    { name: 'RobotHome', type: 'BOOL', direction: 'input', initial: true },
+    { name: 'TransferActive', type: 'BOOL', direction: 'input' },
     { name: 'DoorOpenCmd', type: 'BOOL', direction: 'output' },
     { name: 'DoorPosition', type: 'REAL', direction: 'input' },
     { name: 'DoorOpenSensor', type: 'BOOL', direction: 'input' },

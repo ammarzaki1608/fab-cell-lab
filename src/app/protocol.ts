@@ -1,4 +1,4 @@
-import type { Diagnostic, ScanSnapshot, StationFault, TagValue } from '../station'
+import type { Diagnostic, LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
 
 export type ClientMessage =
   | { readonly type: 'load'; readonly source: string }
@@ -9,6 +9,18 @@ export type ClientMessage =
   | { readonly type: 'force'; readonly name: string; readonly value: TagValue | null }
   | { readonly type: 'inspect'; readonly scan: number }
   | { readonly type: 'reset' }
+  /** Re-run one graded Test Case in the visible Cell, slowly. */
+  | { readonly type: 'replay'; readonly caseTitle: string; readonly steps: readonly LabStep[] }
+
+export interface ReplayStatus {
+  readonly caseTitle: string
+  readonly step: number
+  readonly total: number
+  /** What the Case expected at this point, so the learner can read along. */
+  readonly label: string | null
+  /** Set when the replay stopped because the Cell disagreed with the Case. */
+  readonly stuck: boolean
+}
 
 export type WorkerMessage =
   | {
@@ -20,6 +32,7 @@ export type WorkerMessage =
       readonly firstScan: number
       readonly lastScan: number
       readonly fault: StationFault | null
+      readonly replay: ReplayStatus | null
     }
   | { readonly type: 'inspected'; readonly snapshot: ScanSnapshot | null }
   | { readonly type: 'loaded'; readonly ok: true; readonly statementCount: number }

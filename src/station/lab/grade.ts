@@ -1,0 +1,182 @@
+import { createStation, type Station } from '../station'
+import type { TagSnapshotValue } from '../types'
+import type { Expectation, Lab, LabCase, LabCaseResult, LabFailure, LabGrade, LabStep } from './types'
+
+const render = (value: TagSnapshotValue): string => {
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(3)
+  return `[${[...value].join(', ')}]`
+}
+
+const same = (left: TagSnapshotValue, right: TagSnapshotValue): boolean => {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => item === right[index])
+  }
+  return left === right
+}
+
+/**
+ * Run one Test Case against a fresh Station. A fresh Station per Case is what
+ * makes a result reproducible: no Case can pass because an earlier one left a
+ * timer half way through.
+ */
+function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
+  const station: Station = createStation(lab.cell)
+  const loaded = station.load(source)
+  if (!loaded.ok) {
+    return { id: testCase.id, title: testCase.title, passed: false, scans: 0, failure: null }
+  }
+
+  const scanPeriod = lab.cell.scanPeriodMs
+
+  const fail = (expect: Expectation, actual: TagSnapshotValue, message: string): LabFailure => ({
+    caseId: testCase.id,
+    scan: station.scanCount(),
+    simTimeMs: station.simTimeMs(),
+    tag: expect.tag,
+    expected: render(expect.value),
+    actual: render(actual),
+    message,
+  })
+
+  /** Advance one Scan at a time, so a failure reports the Scan it happened on. */
+  const advanceScans = (scans: number): void => {
+    for (let index = 0; index < scans; index += 1) {
+      if (station.fault()) return
+      station.step(1)
+    }
+  }
+
+  for (const step of testCase.steps) {
+    if (station.fault()) {
+      return {
+        id: testCase.id,
+        title: testCase.title,
+        passed: false,
+        scans: station.scanCount(),
+        failure: {
+          caseId: testCase.id,
+          scan: station.scanCount(),
+          simTimeMs: station.simTimeMs(),
+          tag: '—',
+          expected: 'a Program that finishes each Scan',
+          actual: `a fault at line ${station.fault()?.line ?? '?'}`,
+          message: station.fault()?.message ?? 'The Program faulted.',
+        },
+      }
+    }
+
+    switch (step.kind) {
+      case 'set': {
+        station.setInput(step.tag, step.value)
+        // One Scan latches the new field signal, exactly as on real hardware.
+        advanceScans(1)
+        continue
+      }
+
+      case 'advance': {
+        advanceScans(Math.max(1, Math.round(step.ms / scanPeriod)))
+        continue
+      }
+
+      case 'check': {
+        const expect = step.expect
+
+        if (expect.kind === 'equals') {
+          const actual = station.read(expect.tag)
+          if (!same(actual, expect.value)) {
+            return {
+              id: testCase.id,
+              title: testCase.title,
+              passed: false,
+              scans: station.scanCount(),
+              failure: fail(expect, actual, step.label),
+            }
+          }
+          continue
+        }
+
+        if (expect.kind === 'becomes') {
+          const scans = Math.max(1, Math.round(expect.withinMs / scanPeriod))
+          for (let index = 0; index < scans; index += 1) {
+            if (same(station.read(expect.tag), expect.value)) break
+            station.step(1)
+          }
+          const actual = station.read(expect.tag)
+          if (!same(actual, expect.value)) {
+            return {
+              id: testCase.id,
+              title: testCase.title,
+              passed: false,
+              scans: station.scanCount(),
+              failure: fail(
+                expect,
+                actual,
+                `${step.label} — it never happened within ${expect.withinMs} ms (${scans} Scans)`,
+              ),
+            }
+          }
+          continue
+        }
+
+        const scans = Math.max(1, Math.round(expect.forMs / scanPeriod))
+        for (let index = 0; index < scans; index += 1) {
+          const actual = station.read(expect.tag)
+          if (!same(actual, expect.value)) {
+            return {
+              id: testCase.id,
+              title: testCase.title,
+              passed: false,
+              scans: station.scanCount(),
+              failure: fail(expect, actual, `${step.label} — it changed at Scan ${station.scanCount()}`),
+            }
+          }
+          station.step(1)
+        }
+        continue
+      }
+    }
+  }
+
+  return { id: testCase.id, title: testCase.title, passed: true, scans: station.scanCount(), failure: null }
+}
+
+/**
+ * Grade a Program against a Lab. Headless and deterministic: the same Program
+ * always produces the same failing Scan.
+ */
+export function gradeLab(lab: Lab, source: string): LabGrade {
+  const probe = createStation(lab.cell)
+  const loaded = probe.load(source)
+  if (!loaded.ok) {
+    return {
+      passed: false,
+      diagnostics: loaded.diagnostics,
+      cases: lab.cases.map((testCase) => ({
+        id: testCase.id,
+        title: testCase.title,
+        passed: false,
+        scans: 0,
+        failure: null,
+      })),
+      firstFailure: null,
+    }
+  }
+
+  const cases = lab.cases.map((testCase) => runCase(lab, source, testCase))
+  const firstFailure = cases.find((result) => !result.passed)?.failure ?? null
+  return {
+    passed: cases.every((result) => result.passed),
+    diagnostics: null,
+    cases,
+    firstFailure,
+  }
+}
+
+/** The steps of the first failing Case, for replaying it in the visible Cell. */
+export function failingSteps(lab: Lab, grade: LabGrade): { case: LabCase; steps: readonly LabStep[] } | null {
+  const failure = grade.cases.find((result) => !result.passed)
+  if (!failure) return null
+  const testCase = lab.cases.find((candidate) => candidate.id === failure.id)
+  return testCase ? { case: testCase, steps: testCase.steps } : null
+}

@@ -6,7 +6,7 @@ describe('Station: loading a Structured Text program', () => {
   it('accepts a BOOL assignment built from input and memory tags', () => {
     const station = createStation(loadPortDoorCell)
 
-    const result = station.load('DoorOpenCmd := OpenBtn AND NOT Interlock;')
+    const result = station.load('DoorOpenCmd := OpenBtn AND NOT TransferActive;')
 
     expect(result.ok).toBe(true)
   })
@@ -48,14 +48,14 @@ describe('Station: Diagnostics', () => {
 describe('Station: running a Scan', () => {
   it('reads inputs, executes the Program and publishes outputs', () => {
     const station = createStation(loadPortDoorCell)
-    expect(station.load('DoorOpenCmd := OpenBtn AND NOT Interlock;').ok).toBe(true)
+    expect(station.load('DoorOpenCmd := OpenBtn AND NOT TransferActive;').ok).toBe(true)
 
     station.setInput('OpenBtn', true)
-    station.setInput('Interlock', false)
+    station.setInput('TransferActive', false)
     station.step(1)
     expect(station.read('DoorOpenCmd')).toBe(true)
 
-    station.setInput('Interlock', true)
+    station.setInput('TransferActive', true)
     station.step(1)
     expect(station.read('DoorOpenCmd')).toBe(false)
   })
@@ -72,7 +72,7 @@ describe('Station: running a Scan', () => {
 
   it('records which statement last wrote each Tag', () => {
     const station = createStation(loadPortDoorCell)
-    expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := Interlock;').ok).toBe(true)
+    expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := TransferActive;').ok).toBe(true)
 
     station.setInput('OpenBtn', true)
     station.step(1)
@@ -157,7 +157,7 @@ describe('Station: Scan Snapshot history', () => {
 
   it('gives the values and the last writer at any Scan it still holds', () => {
     const station = createStation(loadPortDoorCell)
-    expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := Interlock;').ok).toBe(true)
+    expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := TransferActive;').ok).toBe(true)
     station.setInput('OpenBtn', true)
     station.step(5)
 
@@ -166,7 +166,7 @@ describe('Station: Scan Snapshot history', () => {
     expect(snapshot).not.toBeNull()
     if (!snapshot) return
     expect(snapshot.scan).toBe(3)
-    // The second assignment wins, so the last writer is line 2 and the value is Interlock's.
+    // The second assignment wins, so the last writer is line 2 and the value is TransferActive's.
     expect(snapshot.values.DoorOpenCmd).toBe(false)
     expect(snapshot.lastWriter.DoorOpenCmd).toBe('line 2')
   })
@@ -182,7 +182,7 @@ describe('Station: Scan Snapshot history', () => {
 })
 
 describe('Station: determinism', () => {
-  const program = 'DoorOpenCmd := OpenBtn AND NOT Interlock;'
+  const program = 'DoorOpenCmd := OpenBtn AND NOT TransferActive;'
 
   it('produces identical histories for two identical runs', () => {
     const run = () => {
@@ -190,7 +190,7 @@ describe('Station: determinism', () => {
       station.load(program)
       station.setInput('OpenBtn', true)
       station.advanceByMs(250)
-      station.setInput('Interlock', true)
+      station.setInput('TransferActive', true)
       station.advanceByMs(250)
       return station.history()
     }

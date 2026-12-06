@@ -1,8 +1,9 @@
-import { createStation, loadPortDoorCell } from '../station'
+import { createStation, LABS } from '../station'
 import type { ClientMessage, WorkerMessage } from './protocol'
 import { createSession } from './session'
 
-const session = createSession(createStation(loadPortDoorCell))
+// One Cell config for the whole app: the Worker takes it from the Lab registry.
+const session = createSession(createStation(LABS[0]!.cell))
 
 const post = (message: WorkerMessage) => self.postMessage(message)
 

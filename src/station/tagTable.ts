@@ -9,6 +9,10 @@ export interface TagEntry {
 
 const isBool = (decl: TagDecl): boolean => decl.type === 'BOOL'
 
+function startValue(decl: TagDecl): TagValue {
+  return decl.initial ?? (isBool(decl) ? false : 0)
+}
+
 export class TagTable {
   private readonly entries = new Map<string, TagEntry>()
   private readonly forced = new Map<string, TagValue>()
@@ -19,7 +23,7 @@ export class TagTable {
       if (this.entries.has(key)) throw new Error(`Duplicate Tag '${decl.name}' in the Tag Table`)
       this.entries.set(key, {
         decl,
-        value: isBool(decl) ? false : 0,
+        value: startValue(decl),
         elements: decl.arrayLength === undefined ? null : new Array<number>(decl.arrayLength).fill(0),
         lastWriter: null,
       })
@@ -114,7 +118,7 @@ export class TagTable {
   reset(): void {
     this.forced.clear()
     for (const entry of this.entries.values()) {
-      entry.value = isBool(entry.decl) ? false : 0
+      entry.value = startValue(entry.decl)
       entry.elements = entry.decl.arrayLength === undefined ? null : new Array<number>(entry.decl.arrayLength).fill(0)
       entry.lastWriter = null
     }

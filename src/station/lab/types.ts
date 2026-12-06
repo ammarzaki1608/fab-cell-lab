@@ -1,0 +1,66 @@
+import type { CellConfig, Diagnostic, TagValue } from '../types'
+
+/**
+ * What a Test Case can do to a Station. A step is data, so the same sequence can
+ * be graded headlessly and replayed visually in the 3D Cell.
+ */
+export type LabStep =
+  | { readonly kind: 'set'; readonly tag: string; readonly value: TagValue; readonly note?: string }
+  | { readonly kind: 'advance'; readonly ms: number; readonly note?: string }
+  | { readonly kind: 'check'; readonly label: string; readonly expect: Expectation }
+
+export type Expectation =
+  /** The Tag must hold this value right now. */
+  | { readonly kind: 'equals'; readonly tag: string; readonly value: TagValue }
+  /** The Tag must reach this value within the window, or the Case fails. */
+  | { readonly kind: 'becomes'; readonly tag: string; readonly value: TagValue; readonly withinMs: number }
+  /** The Tag must hold this value for the whole window. */
+  | { readonly kind: 'stays'; readonly tag: string; readonly value: TagValue; readonly forMs: number }
+
+export interface LabCase {
+  readonly id: string
+  readonly title: string
+  /** Shown with the result: what this Case is really teaching. */
+  readonly teaches: string
+  readonly steps: readonly LabStep[]
+}
+
+export interface Lab {
+  readonly id: string
+  readonly number: number
+  readonly title: string
+  readonly briefing: readonly string[]
+  /** Tags the learner may read or write. Derived from the Cell, shown in the UI. */
+  readonly allowedTags: readonly string[]
+  readonly cell: CellConfig
+  readonly starting: string
+  readonly reference: string
+  readonly cases: readonly LabCase[]
+}
+
+/** Everything a learner needs to find the bug: where, what, expected, actual. */
+export interface LabFailure {
+  readonly caseId: string
+  readonly scan: number
+  readonly simTimeMs: number
+  readonly tag: string
+  readonly expected: string
+  readonly actual: string
+  readonly message: string
+}
+
+export interface LabCaseResult {
+  readonly id: string
+  readonly title: string
+  readonly passed: boolean
+  readonly scans: number
+  readonly failure: LabFailure | null
+}
+
+export interface LabGrade {
+  readonly passed: boolean
+  /** Set when the Program never ran: a Diagnostic, not a Test Case failure. */
+  readonly diagnostics: readonly Diagnostic[] | null
+  readonly cases: readonly LabCaseResult[]
+  readonly firstFailure: LabFailure | null
+}
