@@ -117,3 +117,98 @@ describe('Station: the load port door follows Sim Time', () => {
     expect(one.read('DoorPosition')).toBeCloseTo(other.read('DoorPosition') as number, 6)
   })
 })
+
+describe('Station: forcing an input', () => {
+  it('holds a forced input against the Mechanism until it is released', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := OpenBtn;').ok).toBe(true)
+    station.advanceByMs(100)
+    expect(station.read('DoorClosedSensor')).toBe(true)
+
+    station.force('DoorClosedSensor', false)
+    station.advanceByMs(200)
+    expect(station.read('DoorClosedSensor')).toBe(false)
+    expect(station.forcedTags()).toContain('DoorClosedSensor')
+
+    station.release('DoorClosedSensor')
+    station.advanceByMs(50)
+    expect(station.read('DoorClosedSensor')).toBe(true)
+    expect(station.forcedTags()).not.toContain('DoorClosedSensor')
+  })
+
+  it('refuses to force an output Tag, which the Program owns', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(() => station.force('DoorOpenCmd', true)).toThrow(/output written by the Program/)
+  })
+})
+
+describe('Station: Scan Snapshot history', () => {
+  it('keeps a bounded history of the most recent 1000 Scans', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := TRUE;').ok).toBe(true)
+
+    station.step(1500)
+
+    const history = station.history()
+    expect(history).toHaveLength(1000)
+    expect(history[0]?.scan).toBe(501)
+    expect(history[history.length - 1]?.scan).toBe(1500)
+  })
+
+  it('gives the values and the last writer at any Scan it still holds', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := Interlock;').ok).toBe(true)
+    station.setInput('OpenBtn', true)
+    station.step(5)
+
+    const snapshot = station.inspect(3)
+
+    expect(snapshot).not.toBeNull()
+    if (!snapshot) return
+    expect(snapshot.scan).toBe(3)
+    // The second assignment wins, so the last writer is line 2 and the value is Interlock's.
+    expect(snapshot.values.DoorOpenCmd).toBe(false)
+    expect(snapshot.lastWriter.DoorOpenCmd).toBe('line 2')
+  })
+
+  it('reports a Scan it no longer holds instead of inventing one', () => {
+    const station = createStation(loadPortDoorCell)
+    expect(station.load('DoorOpenCmd := TRUE;').ok).toBe(true)
+    station.step(5)
+
+    expect(station.inspect(4)).not.toBeNull()
+    expect(station.inspect(99)).toBeNull()
+  })
+})
+
+describe('Station: determinism', () => {
+  const program = 'DoorOpenCmd := OpenBtn AND NOT Interlock;'
+
+  it('produces identical histories for two identical runs', () => {
+    const run = () => {
+      const station = createStation(loadPortDoorCell)
+      station.load(program)
+      station.setInput('OpenBtn', true)
+      station.advanceByMs(250)
+      station.setInput('Interlock', true)
+      station.advanceByMs(250)
+      return station.history()
+    }
+
+    expect(run()).toEqual(run())
+  })
+
+  it('does not depend on how Sim Time is chunked', () => {
+    const one = createStation(loadPortDoorCell)
+    const many = createStation(loadPortDoorCell)
+    one.load(program)
+    many.load(program)
+    one.setInput('OpenBtn', true)
+    many.setInput('OpenBtn', true)
+
+    one.advanceByMs(300)
+    for (let i = 0; i < 30; i += 1) many.advanceByMs(10)
+
+    expect(one.history()).toEqual(many.history())
+  })
+})

@@ -7,6 +7,9 @@ export interface SessionState {
   readonly loaded: boolean
   readonly diagnostics: readonly Diagnostic[]
   readonly snapshot: ScanSnapshot
+  readonly forced: readonly string[]
+  readonly firstScan: number
+  readonly lastScan: number
 }
 
 export interface Session {
@@ -21,13 +24,19 @@ export function createSession(station: Station): Session {
   let loaded = false
   let diagnostics: readonly Diagnostic[] = []
 
-  const state = (): SessionState => ({
-    running,
-    speed,
-    loaded,
-    diagnostics,
-    snapshot: station.snapshot(),
-  })
+  const state = (): SessionState => {
+    const history = station.history()
+    return {
+      running,
+      speed,
+      loaded,
+      diagnostics,
+      snapshot: station.snapshot(),
+      forced: station.forcedTags(),
+      firstScan: history[0]?.scan ?? 0,
+      lastScan: history[history.length - 1]?.scan ?? 0,
+    }
+  }
 
   return {
     get state() {
@@ -55,6 +64,12 @@ export function createSession(station: Station): Session {
         case 'setInput':
           station.setInput(message.name, message.value)
           return []
+        case 'force':
+          if (message.value === null) station.release(message.name)
+          else station.force(message.name, message.value)
+          return []
+        case 'inspect':
+          return [{ type: 'inspected', snapshot: station.inspect(message.scan) }]
         case 'reset':
           running = false
           station.reset()
@@ -64,11 +79,15 @@ export function createSession(station: Station): Session {
     },
     tick(wallMs: number): WorkerMessage {
       if (running) station.advanceByMs(Math.min(wallMs, 100) * speed)
+      const history = station.history()
       return {
         type: 'state',
         snapshot: station.snapshot(),
         running,
         speed,
+        forced: station.forcedTags(),
+        firstScan: history[0]?.scan ?? 0,
+        lastScan: history[history.length - 1]?.scan ?? 0,
       }
     },
   }

@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 (Walking skeleton)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Speed slider changes Sim Time rate; a Program's behaviour per Scan is identical at every speed
-- [ ] Pause + step advances exactly one Scan and updates the Tag panel and 3D view
-- [ ] Forcing an input Tag overrides the Mechanism's value until released, and is visibly marked as forced
-- [ ] Bounded Scan Snapshot history (at least the last 1000 Scans) is browsable; each Tag shows the statement that last wrote it
-- [ ] Determinism test: same Program and inputs produce identical Scan Snapshot histories across two runs
+- [x] Speed slider changes Sim Time rate; a Program's behaviour per Scan is identical at every speed
+- [x] Pause + step advances exactly one Scan and updates the Tag panel and 3D view
+- [x] Forcing an input Tag overrides the Mechanism's value until released, and is visibly marked as forced
+- [x] Bounded Scan Snapshot history (at least the last 1000 Scans) is browsable; each Tag shows the statement that last wrote it
+- [x] Determinism test: same Program and inputs produce identical Scan Snapshot histories across two runs

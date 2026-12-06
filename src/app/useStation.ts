@@ -11,6 +11,9 @@ export function useStation() {
   const [speed, setSpeed] = useState(1)
   const [diagnostics, setDiagnostics] = useState<readonly { line: number; column: number; message: string }[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [forced, setForced] = useState<readonly string[]>([])
+  const [range, setRange] = useState<{ first: number; last: number }>({ first: 0, last: 0 })
+  const [inspected, setInspected] = useState<ScanSnapshot | null>(null)
 
   useEffect(() => {
     const worker = new Worker(new URL('./stationWorker.ts', import.meta.url), { type: 'module' })
@@ -21,6 +24,10 @@ export function useStation() {
         setSnapshot(message.snapshot)
         setRunning(message.running)
         setSpeed(message.speed)
+        setForced(message.forced)
+        setRange({ first: message.firstScan, last: message.lastScan })
+      } else if (message.type === 'inspected') {
+        setInspected(message.snapshot)
       } else if (message.type === 'loaded') {
         setLoaded(message.ok)
         setDiagnostics(message.ok ? [] : message.diagnostics)
@@ -38,13 +45,19 @@ export function useStation() {
       speed,
       diagnostics,
       loaded,
+      forced,
+      range,
+      inspected,
       load: (source: string) => send({ type: 'load', source }),
       run: (value: boolean) => send({ type: 'run', running: value }),
       setSpeed: (value: number) => send({ type: 'speed', speed: value }),
       step: (count = 1) => send({ type: 'step', count }),
       setInput: (name: string, value: TagValue) => send({ type: 'setInput', name, value }),
+      force: (name: string, value: TagValue | null) => send({ type: 'force', name, value }),
+      inspect: (scan: number) => send({ type: 'inspect', scan }),
+      clearInspection: () => setInspected(null),
       reset: () => send({ type: 'reset' }),
     }),
-    [snapshot, running, speed, diagnostics, loaded, send],
+    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, send],
   )
 }

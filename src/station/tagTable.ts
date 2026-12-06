@@ -8,6 +8,7 @@ export interface TagEntry {
 
 export class TagTable {
   private readonly entries = new Map<string, TagEntry>()
+  private readonly forced = new Map<string, TagValue>()
 
   constructor(decls: readonly TagDecl[]) {
     for (const decl of decls) {
@@ -27,8 +28,25 @@ export class TagTable {
     return this.entry(name).value
   }
 
+  /** A write from a Mechanism. A forced Tag ignores it until released. */
   write(name: string, value: TagValue): void {
-    this.entry(name).value = value
+    const entry = this.entry(name)
+    if (this.forced.has(keyOf(name))) return
+    entry.value = value
+  }
+
+  force(name: string, value: TagValue): void {
+    const entry = this.entry(name)
+    this.forced.set(keyOf(name), value)
+    entry.value = value
+  }
+
+  release(name: string): void {
+    this.forced.delete(keyOf(name))
+  }
+
+  forcedTags(): string[] {
+    return [...this.forced.keys()].map((key) => this.entries.get(key)!.decl.name)
   }
 
   readBool(name: string): boolean {
@@ -56,6 +74,7 @@ export class TagTable {
   }
 
   reset(): void {
+    this.forced.clear()
     for (const entry of this.entries.values()) {
       entry.value = entry.decl.type === 'BOOL' ? false : 0
       entry.lastWriter = null

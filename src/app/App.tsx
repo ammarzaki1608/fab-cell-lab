@@ -1,23 +1,41 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { loadPortDoorCell } from '../station'
 import { Scene } from './Scene'
+import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
 
 const CELL = loadPortDoorCell
 const INITIAL_VALUES: Record<string, boolean | number> = Object.fromEntries(
   CELL.tags.map((tag) => [tag.name, tag.type === 'BOOL' ? false : 0]),
 )
-
-const STARTER = '// The load port door opens while OPEN is pressed and nothing is interlocked.\nDoorOpenCmd := OpenBtn AND NOT Interlock;\n'
-const INPUT_TAGS = ['OpenBtn', 'Interlock'] as const
+const STARTER =
+  '// The load port door opens while OPEN is pressed and nothing is interlocked.\nDoorOpenCmd := OpenBtn AND NOT Interlock;\n'
 
 export default function App() {
   const station = useStation()
   const [source, setSource] = useState(STARTER)
-  const values = { ...INITIAL_VALUES, ...station.snapshot.values }
-  const doorOpen = typeof values.DoorPosition === 'number' ? values.DoorPosition : 0
+  const [scrubTo, setScrubTo] = useState<number | null>(null)
 
-  const toggle = (name: string) => station.setInput(name, values[name] !== true)
+  const shown = station.inspected ?? station.snapshot
+  const values = { ...INITIAL_VALUES, ...shown.values }
+  const doorOpen = typeof values.DoorPosition === 'number' ? values.DoorPosition : 0
+  const viewing = station.inspected !== null
+
+  const forcedSet = useMemo(() => new Set(station.forced), [station.forced])
+
+  const toggleForce = (name: string) => {
+    if (forcedSet.has(name)) station.force(name, null)
+    else station.force(name, station.snapshot.values[name] === true ? false : true)
+  }
+
+  const scrub = (scan: number) => {
+    setScrubTo(scan)
+    if (scan >= station.range.last) {
+      station.clearInspection()
+    } else {
+      station.inspect(scan)
+    }
+  }
 
   return (
     <div className="app">
@@ -35,8 +53,11 @@ export default function App() {
         />
         <div className="controls">
           <button onClick={() => station.load(source)}>Load</button>
-          <button onClick={() => station.run(!station.running)}>{station.running ? 'Stop' : 'Run'}</button>
-          <button onClick={() => station.step(1)}>Step 1 Scan</button>
+          <button className={station.running ? 'primary' : ''} onClick={() => station.run(!station.running)}>
+            {station.running ? 'Pause' : 'Run'}
+          </button>
+          <button onClick={() => station.step(1)}>Step 1</button>
+          <button onClick={() => station.step(10)}>Step 10</button>
           <button onClick={() => station.reset()}>Reset</button>
         </div>
         <label className="speed">
@@ -62,9 +83,13 @@ export default function App() {
       </section>
 
       <section className="pane pane--scene">
-        <Scene doorOpen={doorOpen} />
+        <SceneBoundary>
+          <Scene doorOpen={doorOpen} />
+        </SceneBoundary>
         <div className="hud">
-          scan {station.snapshot.scan} · {(station.snapshot.simTimeMs / 1000).toFixed(2)} s sim
+          {viewing ? `inspecting scan ${shown.scan}` : `scan ${shown.scan}`} ·{' '}
+          {(shown.simTimeMs / 1000).toFixed(2)} s sim
+          {viewing && <button className="hud__back" onClick={() => { station.clearInspection(); station.run(true) }}>back to live</button>}
         </div>
       </section>
 
@@ -79,15 +104,21 @@ export default function App() {
             </tr>
           </thead>
           <tbody>
-            {CELL.tags.map(({ name }) => {
+            {CELL.tags.map((tag) => {
+              const { name } = tag
               const value = values[name] ?? false
-              const isInput = (INPUT_TAGS as readonly string[]).includes(name)
+              const isInput = tag.direction === 'input'
+              const isBoolInput = isInput && tag.type === 'BOOL'
+              const isForced = forcedSet.has(name)
               return (
-                <tr key={name} className={isInput ? 'tag tag--input' : 'tag'}>
+                <tr key={name} className={`tag ${isInput ? 'tag--input' : ''} ${isForced ? 'tag--forced' : ''}`}>
                   <td>{name}</td>
                   <td>
-                    {isInput ? (
-                      <button onClick={() => toggle(name)}>{value === true ? 'TRUE' : 'FALSE'}</button>
+                    {isBoolInput ? (
+                      <button onClick={() => toggleForce(name)}>
+                        {value === true ? 'TRUE' : 'FALSE'}
+                        {isForced && <span className="badge">forced</span>}
+                      </button>
                     ) : typeof value === 'number' ? (
                       value.toFixed(3)
                     ) : value === true ? (
@@ -96,15 +127,26 @@ export default function App() {
                       'FALSE'
                     )}
                   </td>
-                  <td className="muted">{station.snapshot.lastWriter[name] ?? '—'}</td>
+                  <td className="muted">{shown.lastWriter[name] ?? '—'}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
+
+        <h2 className="scans-heading">Scan history</h2>
+        <input
+          className="scrubber"
+          type="range"
+          min={station.range.first}
+          max={Math.max(station.range.last, 1)}
+          value={scrubTo ?? station.range.last}
+          onChange={(event) => scrub(Number(event.target.value))}
+          aria-label="Scan history"
+        />
         <p className="hint">
-          Press Run, then toggle OpenBtn. The door moves on Sim Time, so dropping the speed to 0.25× shows the damped
-          end stop.
+          Scans {station.range.first}–{station.range.last} held. Drag to inspect a past Scan: every Tag value and the
+          line that last wrote it. Input toggles are forces — press again to release.
         </p>
       </section>
     </div>

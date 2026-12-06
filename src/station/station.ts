@@ -10,12 +10,17 @@ import type { MechanismConfig } from './mechanisms/types'
 export interface Station {
   load(source: string): LoadResult
   setInput(name: string, value: TagValue): void
+  force(name: string, value: TagValue): void
+  release(name: string): void
+  forcedTags(): readonly string[]
   read(name: string): TagValue
   step(scans?: number): void
   advanceByMs(ms: number): void
   simTimeMs(): number
   scanCount(): number
   snapshot(): ScanSnapshot
+  history(): readonly ScanSnapshot[]
+  inspect(scan: number): ScanSnapshot | null
   reset(): void
 }
 
@@ -26,6 +31,8 @@ export function createStation(cell: CellConfig): Station {
   let simTimeMs = 0
   let scans = 0
   let nextScanAtMs = cell.scanPeriodMs
+  const historyCapacity = cell.historyCapacity ?? 1000
+  const history: ScanSnapshot[] = []
 
   const io = {
     read: (name: string) => {
@@ -44,10 +51,16 @@ export function createStation(cell: CellConfig): Station {
     },
   }
 
+  const record = () => {
+    history.push({ scan: scans, simTimeMs, values: tags.values(), lastWriter: tags.writers() })
+    if (history.length > historyCapacity) history.splice(0, history.length - historyCapacity)
+  }
+
   const runScan = () => {
     if (program) execute(program, tags)
     scans += 1
     nextScanAtMs += cell.scanPeriodMs
+    record()
   }
 
   const tick = () => {
@@ -76,6 +89,17 @@ export function createStation(cell: CellConfig): Station {
     setInput(name: string, value: TagValue) {
       tags.write(name, value)
     },
+    force(name: string, value: TagValue) {
+      const entry = tags.entry(name)
+      if (entry.decl.direction === 'output') {
+        throw new Error(`'${entry.decl.name}' is an output written by the Program; only input Tags can be forced.`)
+      }
+      tags.force(name, value)
+    },
+    release(name: string) {
+      tags.release(name)
+    },
+    forcedTags: () => tags.forcedTags(),
     read(name: string): TagValue {
       return tags.read(name)
     },
@@ -101,12 +125,20 @@ export function createStation(cell: CellConfig): Station {
     snapshot(): ScanSnapshot {
       return { scan: scans, simTimeMs, values: tags.values(), lastWriter: tags.writers() }
     },
+    history: () => history,
+    inspect(scan: number): ScanSnapshot | null {
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (history[i]!.scan === scan) return history[i]!
+      }
+      return null
+    },
     reset() {
       program = null
       simTimeMs = 0
       scans = 0
       nextScanAtMs = cell.scanPeriodMs
       tags.reset()
+      history.length = 0
       for (const mechanism of mechanisms) mechanism.reset()
     },
   }

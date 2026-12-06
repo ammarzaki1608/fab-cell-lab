@@ -14,6 +14,7 @@ export interface CellConfig {
   readonly mechanisms: readonly unknown[]
   readonly scanPeriodMs: number
   readonly substepMs: number
+  readonly historyCapacity?: number
 }
 
 export interface Diagnostic {
