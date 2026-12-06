@@ -139,3 +139,6 @@ button.primary:hover { background: #2a7ff5; }
 }
 .scene-fallback h2 { margin: 0; color: #e6edf3; text-transform: none; font-size: 15px; letter-spacing: 0; }
 .scene-fallback p { margin: 0; max-width: 34ch; font-size: 13px; color: #8b949e; line-height: 1.5; }
+
+.instances td, .instances th { font-variant-numeric: tabular-nums; font-size: 12px; }
+.instances td:first-child { color: #d2a8ff; }

@@ -1,5 +1,6 @@
-import type { BinaryOp, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
-import type { Diagnostic, ScalarType, TagDecl } from '../types'
+import type { BinaryOp, InstanceDecl, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
+import type { Diagnostic, FbType, ScalarType, TagDecl } from '../types'
+import { FB_SPECS, type FbSpec } from './fb'
 
 /**
  * A checked expression carries its type, so the interpreter never has to guess
@@ -12,6 +13,13 @@ export type TypedExpr =
       readonly type: ScalarType
       readonly name: string
       readonly index?: TypedExpr | undefined
+      readonly pos: PosLike
+    }
+  | {
+      readonly kind: 'member'
+      readonly type: ScalarType
+      readonly instance: string
+      readonly member: string
       readonly pos: PosLike
     }
   | {
@@ -38,6 +46,13 @@ interface PosLike {
 }
 
 export type TypedStatement =
+  | {
+      readonly kind: 'call'
+      readonly instance: string
+      readonly fbType: FbType
+      readonly args: readonly { readonly name: string; readonly expr: TypedExpr }[]
+      readonly line: number
+    }
   | {
       readonly kind: 'assign'
       readonly name: string
@@ -78,6 +93,7 @@ export type TypedStatement =
     }
 
 export interface CheckedProgram {
+  readonly instances: readonly InstanceDecl[]
   readonly statements: readonly TypedStatement[]
   readonly statementCount: number
 }
@@ -123,6 +139,21 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
     return null
   }
 
+  // Instances and Tags share one namespace: 'DoorTimer.Q' must be unambiguous.
+  const instances = new Map<string, InstanceDecl>()
+  for (const declaration of ast.instances) {
+    const key = declaration.name.toUpperCase()
+    if (instances.has(key)) {
+      report(declaration.pos, `Duplicate function block instance '${declaration.name}'. Give each instance its own name.`)
+      continue
+    }
+    if (byName.has(key)) {
+      report(declaration.pos, `'${declaration.name}' is already a Tag. An instance needs a name of its own.`)
+      continue
+    }
+    instances.set(key, declaration)
+  }
+
   const checkExpr = (expr: import('./ast').Expr): TypedExpr | null => {
     switch (expr.kind) {
       case 'literal': {
@@ -159,6 +190,26 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
           return null
         }
         return { kind: 'ref', type: tag.type, name: tag.name, index, pos: expr.pos }
+      }
+
+      case 'member': {
+        const key = expr.name.toUpperCase()
+        const declaration = instances.get(key)
+        if (!declaration) {
+          return byName.has(key)
+            ? (report(expr.pos, `'${expr.name}' is a Tag, not a function block instance.`), null)
+            : unknown(expr.name, expr.pos)
+        }
+        const spec: FbSpec = FB_SPECS[declaration.fbType]
+        const type = spec.members[expr.member.toUpperCase()]
+        if (type === undefined) {
+          report(
+            expr.pos,
+            `${declaration.fbType} has no member '${expr.member}'. It has ${Object.keys(spec.members).join(', ')}.`,
+          )
+          return null
+        }
+        return { kind: 'member', type, instance: declaration.name, member: expr.member.toUpperCase(), pos: expr.pos }
       }
 
       case 'convert': {
@@ -243,10 +294,47 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
     return { decl, index }
   }
 
+  const checkCall = (name: string, args: readonly { name: string; expr: import('./ast').Expr; pos: PosLike }[], line: number, pos: PosLike): TypedStatement[] => {
+    const key = name.toUpperCase()
+    const declaration = instances.get(key)
+    if (!declaration) {
+      report(
+        pos,
+        byName.has(key)
+          ? `'${name}' is a Tag, not a function block instance.`
+          : `Function block instance '${name}' is not declared. Add it inside VAR … END_VAR first.`,
+      )
+      return []
+    }
+
+    const spec = FB_SPECS[declaration.fbType]
+    const checked: { name: string; expr: TypedExpr }[] = []
+
+    for (const arg of args) {
+      const paramName = arg.name.toUpperCase()
+      const expected = spec.params[paramName]
+      const expr = checkExpr(arg.expr)
+      if (expected === undefined) {
+        report(
+          arg.pos,
+          `${declaration.fbType} has no parameter '${arg.name}'. It has ${Object.keys(spec.params).join(', ')}.`,
+        )
+        continue
+      }
+      if (!expr) continue
+      assignable(expr, { name: paramName, type: expected, direction: 'input' }, report)
+      checked.push({ name: paramName, expr })
+    }
+
+    return [{ kind: 'call', instance: declaration.name, fbType: declaration.fbType, args: checked, line }]
+  }
+
   const checkStatement = (statement: Statement): TypedStatement[] => {
     statementCount += 1
 
     switch (statement.kind) {
+      case 'call':
+        return checkCall(statement.name, statement.args, statement.line, statement.pos)
       case 'assign': {
         const target = checkTarget(statement.target, 'write')
         const expr = checkExpr(statement.expr)
@@ -368,7 +456,7 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
 
   const statements = checkStatements(ast.statements)
   if (diagnostics.length > 0) throw new CheckError(diagnostics)
-  return { statements, statementCount }
+  return { instances: [...instances.values()], statements, statementCount }
 }
 
 function checkBinary(

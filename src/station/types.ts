@@ -1,4 +1,6 @@
 export type ScalarType = 'BOOL' | 'INT' | 'DINT' | 'REAL' | 'TIME'
+/** Standard function blocks the engine knows, IEC 61131-3 part 2 style. */
+export type FbType = 'TON' | 'TOF' | 'TP' | 'R_TRIG' | 'F_TRIG' | 'CTU' | 'CTD' | 'SR' | 'RS'
 export type TagType = ScalarType
 export type TagDirection = 'input' | 'output' | 'memory'
 export type TagValue = boolean | number
@@ -50,4 +52,6 @@ export interface ScanSnapshot {
   readonly simTimeMs: number
   readonly values: Readonly<Record<string, TagSnapshotValue>>
   readonly lastWriter: Readonly<Record<string, string | null>>
+  /** Function block instances, by instance name, then by member name. */
+  readonly instances: Readonly<Record<string, Readonly<Record<string, TagValue>>>>
 }

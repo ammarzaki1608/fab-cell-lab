@@ -75,7 +75,6 @@ export function createSession(station: Station): Session {
         case 'reset':
           running = false
           station.reset()
-          loaded = false
           return []
       }
     },

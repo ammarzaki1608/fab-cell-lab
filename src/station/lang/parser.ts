@@ -1,5 +1,5 @@
-import type { BinaryOp, Expr, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
-import type { Diagnostic, TagType } from '../types'
+import type { BinaryOp, Expr, InstanceDecl, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
+import type { Diagnostic, FbType, TagType } from '../types'
 import { lex, LexError, parseTimeLiteral, type Token } from './lexer'
 
 export class ParseError extends Error {
@@ -49,6 +49,31 @@ class Parser {
   }
 
   parseProgram(): ProgramAst {
+    const instances: InstanceDecl[] = []
+    while (this.atKeyword('VAR')) {
+      const keyword = this.next()
+      for (;;) {
+        if (this.atKeyword('END_VAR')) break
+        if (this.peek().kind === 'eof') {
+          this.fail(this.peek(), "Expected 'END_VAR' to close the VAR block")
+        }
+        const name = this.expectKind('ident', 'Expected an instance name inside VAR')
+        this.expectKind('colon', `Expected ':' after '${name.text}'`)
+        const type = this.peek()
+        if (type.kind !== 'fbType') {
+          this.fail(
+            type,
+            `${describe(type)} is not a function block type this engine knows. Use one of TON, TOF, TP, R_TRIG, F_TRIG, CTU, CTD, SR, RS.`,
+          )
+        }
+        this.next()
+        this.expectKind('semi', `Expected ';' after the declaration of '${name.text}'`)
+        instances.push({ name: name.text, fbType: type.text.toUpperCase() as FbType, pos: name })
+      }
+      this.next()
+      void keyword
+    }
+
     const statements: Statement[] = []
     while (this.peek().kind !== 'eof') {
       if (this.peek().kind === 'semi') {
@@ -57,11 +82,12 @@ class Parser {
       }
       statements.push(this.parseStatement())
     }
-    return { statements }
+    return { instances, statements }
   }
 
   private parseStatement(): Statement {
     const token = this.peek()
+    if (token.kind === 'ident' && this.peek(1).kind === 'lparen') return this.parseCall()
     if (token.kind === 'keyword') {
       const keyword = token.text.toUpperCase()
       if (keyword === 'IF') return this.parseIf()
@@ -70,6 +96,26 @@ class Parser {
       if (keyword === 'WHILE') return this.parseWhile()
     }
     return this.parseAssign()
+  }
+
+  private parseCall(): Statement {
+    const name = this.next()
+    this.expectKind('lparen', `Expected '(' after '${name.text}'`)
+
+    const args: { name: string; expr: Expr; pos: { line: number; column: number; length: number } }[] = []
+    while (this.peek().kind !== 'rparen') {
+      const argName = this.expectKind('ident', 'Expected a parameter name such as IN or PT')
+      this.expectKind('assign', `Expected ':=' after the parameter '${argName.text}'`)
+      args.push({ name: argName.text, expr: this.parseExpr(), pos: argName })
+      if (this.peek().kind === 'comma') {
+        this.next()
+        continue
+      }
+      break
+    }
+    this.expectKind('rparen', `Expected ')' to close the call to '${name.text}'`)
+    this.expectKind('semi', `Expected ';' after the call to '${name.text}'`)
+    return { kind: 'call', name: name.text, args, pos: name, line: name.line }
   }
 
   private parseAssign(): Statement {
@@ -314,6 +360,11 @@ class Parser {
     }
     if (token.kind === 'ident') {
       this.next()
+      if (this.peek().kind === 'dot') {
+        this.next()
+        const member = this.expectKind('ident', `Expected a member name after '${token.text}.'`)
+        return { kind: 'member', name: token.text, member: member.text, pos: token }
+      }
       if (this.peek().kind !== 'lbracket') return { kind: 'ref', name: token.text, pos: token }
       this.next()
       const index = this.parseExpr()

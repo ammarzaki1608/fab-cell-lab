@@ -12,6 +12,7 @@ import { parse, ParseError } from './lang/parser'
 import { check, CheckError, type CheckedProgram } from './lang/check'
 import { TagTable } from './tagTable'
 import { execute, RuntimeFault } from './execute'
+import { createFbState, type FbState } from './lang/fb'
 import type { Mechanism } from './mechanisms/types'
 import { createMechanism } from './mechanisms/registry'
 import type { MechanismConfig } from './mechanisms/types'
@@ -60,11 +61,25 @@ export function compileProgram(
   }
 }
 
+function buildInstances(program: CheckedProgram): {
+  instances: Map<string, FbState>
+  instanceNames: Map<string, string>
+} {
+  return {
+    instances: new Map(
+      program.instances.map((declaration) => [declaration.name.toUpperCase(), createFbState(declaration.fbType)]),
+    ),
+    instanceNames: new Map(program.instances.map((declaration) => [declaration.name.toUpperCase(), declaration.name])),
+  }
+}
+
 export function createStation(cell: CellConfig): Station {
   const tags = new TagTable(cell.tags)
   const mechanisms: readonly Mechanism[] = cell.mechanisms.map((config) => createMechanism(config as MechanismConfig))
   let program: CheckedProgram | null = null
   let faultState: StationFault | null = null
+  let instances = new Map<string, FbState>()
+  let instanceNames = new Map<string, string>()
   let simTimeMs = 0
   let scans = 0
   let nextScanAtMs = cell.scanPeriodMs
@@ -89,8 +104,22 @@ export function createStation(cell: CellConfig): Station {
     },
   }
 
+  const instanceView = (): Record<string, Record<string, TagValue>> => {
+    const out: Record<string, Record<string, TagValue>> = {}
+    for (const [key, state] of instances) {
+      out[instanceNames.get(key) ?? key] = { ...state.values }
+    }
+    return out
+  }
+
   const record = () => {
-    history.push({ scan: scans, simTimeMs, values: tags.values(), lastWriter: tags.writers() })
+    history.push({
+      scan: scans,
+      simTimeMs,
+      values: tags.values(),
+      lastWriter: tags.writers(),
+      instances: instanceView(),
+    })
     if (history.length > historyCapacity) history.splice(0, history.length - historyCapacity)
   }
 
@@ -102,7 +131,7 @@ export function createStation(cell: CellConfig): Station {
       return
     }
     try {
-      execute(program, tags)
+      execute(program, tags, { deltaMs: cell.scanPeriodMs, instances })
     } catch (error) {
       if (error instanceof RuntimeFault) {
         faultState = { scan: scans, simTimeMs, line: error.line, message: error.message }
@@ -130,6 +159,9 @@ export function createStation(cell: CellConfig): Station {
       const result = compileProgram(source, cell.tags)
       if (!result.ok) return result
       program = check(parse(source), cell.tags)
+      const rebuilt = buildInstances(program)
+      instances = rebuilt.instances
+      instanceNames = rebuilt.instanceNames
       faultState = null
       return result
     },
@@ -174,7 +206,13 @@ export function createStation(cell: CellConfig): Station {
     simTimeMs: () => simTimeMs,
     scanCount: () => scans,
     snapshot(): ScanSnapshot {
-      return { scan: scans, simTimeMs, values: tags.values(), lastWriter: tags.writers() }
+      return {
+        scan: scans,
+        simTimeMs,
+        values: tags.values(),
+        lastWriter: tags.writers(),
+        instances: instanceView(),
+      }
     },
     history: () => history,
     inspect(scan: number): ScanSnapshot | null {
@@ -184,13 +222,19 @@ export function createStation(cell: CellConfig): Station {
       return null
     },
     reset() {
-      program = null
+      // Reset re-zeroes the Station but keeps the loaded Program, so a learner
+      // can watch the same Program run again from the first Scan.
       faultState = null
       simTimeMs = 0
       scans = 0
       nextScanAtMs = cell.scanPeriodMs
       tags.reset()
       history.length = 0
+      if (program) {
+        const rebuilt = buildInstances(program)
+        instances = rebuilt.instances
+        instanceNames = rebuilt.instanceNames
+      }
       for (const mechanism of mechanisms) mechanism.reset()
     },
   }

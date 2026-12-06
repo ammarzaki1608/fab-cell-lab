@@ -151,6 +151,37 @@ export default function App() {
           </tbody>
         </table>
 
+        {Object.keys(shown.instances).length > 0 && (
+          <>
+            <h2 className="scans-heading">Instances</h2>
+            <table className="instances">
+              <thead>
+                <tr>
+                  <th>Instance</th>
+                  {Object.keys(Object.values(shown.instances)[0] ?? {}).map((member) => (
+                    <th key={member}>{member}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(shown.instances).map(([name, members]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    {Object.keys(Object.values(shown.instances)[0] ?? {}).map((member) => {
+                      const value = members[member]
+                      return (
+                        <td key={member}>
+                          {typeof value === 'number' ? (Number.isInteger(value) ? value : value.toFixed(1)) : value === true ? 'TRUE' : 'FALSE'}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+
         <h2 className="scans-heading">Scan history</h2>
         <input
           className="scrubber"

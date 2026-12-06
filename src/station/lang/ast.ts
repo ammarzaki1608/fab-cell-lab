@@ -1,4 +1,4 @@
-import type { TagType } from '../types'
+import type { FbType, TagType } from '../types'
 
 export interface Pos {
   readonly line: number
@@ -32,6 +32,7 @@ export type Literal =
 export type Expr =
   | { readonly kind: 'literal'; readonly literal: Literal; readonly pos: Pos }
   | { readonly kind: 'ref'; readonly name: string; readonly index?: Expr | undefined; readonly pos: Pos }
+  | { readonly kind: 'member'; readonly name: string; readonly member: string; readonly pos: Pos }
   | { readonly kind: 'unary'; readonly op: UnaryOp; readonly operand: Expr; readonly pos: Pos }
   | {
       readonly kind: 'binary'
@@ -48,7 +49,20 @@ export interface TargetRef {
   readonly pos: Pos
 }
 
+export interface InstanceDecl {
+  readonly name: string
+  readonly fbType: FbType
+  readonly pos: Pos
+}
+
 export type Statement =
+  | {
+      readonly kind: 'call'
+      readonly name: string
+      readonly args: readonly { readonly name: string; readonly expr: Expr; readonly pos: Pos }[]
+      readonly pos: Pos
+      readonly line: number
+    }
   | { readonly kind: 'assign'; readonly target: TargetRef; readonly expr: Expr; readonly line: number }
   | {
       readonly kind: 'if'
@@ -80,5 +94,6 @@ export type Statement =
     }
 
 export interface ProgramAst {
+  readonly instances: readonly InstanceDecl[]
   readonly statements: readonly Statement[]
 }

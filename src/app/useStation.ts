@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ScanSnapshot, StationFault, TagValue } from '../station'
 import type { ClientMessage, WorkerMessage } from './protocol'
 
-const emptySnapshot: ScanSnapshot = { scan: 0, simTimeMs: 0, values: {}, lastWriter: {} }
+const emptySnapshot: ScanSnapshot = { scan: 0, simTimeMs: 0, values: {}, lastWriter: {}, instances: {} }
 
 export function useStation() {
   const workerRef = useRef<Worker | null>(null)

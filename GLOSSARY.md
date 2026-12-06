@@ -129,3 +129,33 @@ _Avoid_: host, SECS, MES (alone)
 **SCADA**:
 The supervisory tab: alarm banner with acknowledge, trends, event log and **E10 State** timeline.
 _Avoid_: HMI (HMI is the operator buttons and lamps)
+
+## Function block (FB)
+
+A named piece of logic with its own memory, called from a Program. `TON` is a
+function block: call it with `IN` and `PT`, read `Q` and `ET` back.
+
+_Avoid_: "function", "subroutine", "method" — a function has no memory, a
+function block does, and that difference is the whole point.
+
+## Function block instance
+
+One block's private copy of that memory. `DoorTimer : TON;` declares an
+instance; two instances of `TON` never share an `ET`. Real PLCs call the
+instance's memory a *background data block* or *instance DB*.
+
+_Avoid_: "object", "timer variable", "block call".
+
+## Instance member
+
+A value read from an instance — `DoorTimer.Q`, `DoorTimer.ET`, `Parts.CV`.
+Members are readable anywhere an expression is allowed; parameters are set only
+in the call's parentheses.
+
+## Scan period
+
+The Sim Time one Scan covers: 10 ms here. Timers accumulate in Scan periods, so
+the period is the time base for every block that measures time.
+
+_Avoid_: "cycle time" (that is how long a Scan takes to run, which is different
+from how much Sim Time it advances).

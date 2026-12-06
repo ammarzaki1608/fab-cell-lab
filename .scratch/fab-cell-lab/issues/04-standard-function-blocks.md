@@ -4,10 +4,11 @@
 
 **Blocked by:** 03 (Typed Structured Text with inline Diagnostics)
 
-**Status:** ready-for-agent
+**Status:** done (external runtime cross-check deferred to 08)
 
-- [ ] Each standard FB is declared as an instance with its own retained state across Scans
-- [ ] TON/TOF/TP timing tests on Sim Time: outputs change on the first Scan at or after PT, and ET is correct
-- [ ] Edge triggers fire for exactly one Scan; counters respect PV, reset and load
-- [ ] Inspector shows FB instance members (Q, ET, CV) as Tags
+- [x] Each standard FB is declared as an instance with its own retained state across Scans
+- [x] TON/TOF/TP timing tests on Sim Time: outputs change on the first Scan at or after PT, and ET is correct
+- [x] Edge triggers fire for exactly one Scan; counters respect PV, reset and load
+- [x] Inspector shows FB instance members (Q, ET, CV) as Tags
 - [ ] Behaviour cross-checked against OpenPLC/MATIEC for at least the timer FBs, recorded as test cases
+      _Derived from IEC 61131-3 Part 2 and MATIEC's generated code and recorded in `docs/fb-conformance.md`; running an OpenPLC binary beside us needs a runtime and is deferred to ticket 08._

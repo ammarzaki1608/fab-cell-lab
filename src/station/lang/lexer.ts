@@ -4,6 +4,7 @@ export type TokenKind =
   | 'ident'
   | 'keyword'
   | 'typeName'
+  | 'fbType'
   | 'boolLiteral'
   | 'intLiteral'
   | 'realLiteral'
@@ -15,6 +16,7 @@ export type TokenKind =
   | 'lbracket'
   | 'rbracket'
   | 'comma'
+  | 'dot'
   | 'colon'
   | 'semi'
   | 'eof'
@@ -55,9 +57,23 @@ const KEYWORDS = new Set([
   'END_FOR',
   'WHILE',
   'END_WHILE',
+  'VAR',
+  'END_VAR',
 ])
 
 const TYPE_NAMES = new Set(['BOOL', 'INT', 'DINT', 'REAL', 'TIME'])
+
+export const FB_TYPE_NAMES = new Set([
+  'TON',
+  'TOF',
+  'TP',
+  'R_TRIG',
+  'F_TRIG',
+  'CTU',
+  'CTD',
+  'SR',
+  'RS',
+])
 
 const TWO_CHAR_OPS = new Set(['<=', '>=', '<>'])
 
@@ -146,6 +162,7 @@ export function lex(source: string): Token[] {
       '[': 'lbracket',
       ']': 'rbracket',
       ',': 'comma',
+      '.': 'dot',
       ':': 'colon',
       ';': 'semi',
     }
@@ -204,7 +221,9 @@ export function lex(source: string): Token[] {
             ? 'keyword'
             : TYPE_NAMES.has(upper)
               ? 'typeName'
-              : 'ident'
+              : FB_TYPE_NAMES.has(upper)
+                ? 'fbType'
+                : 'ident'
       push(kindOf, upper === 'TRUE' || upper === 'FALSE' ? upper : text, startLine, startColumn)
       column += j - i
       i = j

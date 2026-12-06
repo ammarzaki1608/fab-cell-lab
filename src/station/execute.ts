@@ -1,6 +1,7 @@
 import type { CheckedProgram, TypedExpr, TypedStatement } from './lang/check'
 import type { TagTable } from './tagTable'
 import type { ScalarType } from './types'
+import { executeFb, readMember, type FbState } from './lang/fb'
 
 /**
  * A Program that cannot finish a Scan must not freeze the tab. It gets a fault:
@@ -23,10 +24,16 @@ export const SCAN_STATEMENT_LIMIT = 200_000
 export interface ExecuteOptions {
   readonly loopLimit?: number
   readonly statementLimit?: number
+  /** How much Sim Time one Scan covers; timers measure in it. */
+  readonly deltaMs?: number
+  /** Instance state, keyed by the name declared in VAR. */
+  readonly instances?: ReadonlyMap<string, FbState>
 }
 
 interface Context {
   readonly tags: TagTable
+  readonly instances: ReadonlyMap<string, FbState> | undefined
+  readonly deltaMs: number
   iterations: number
   statements: number
   readonly loopLimit: number
@@ -36,6 +43,8 @@ interface Context {
 export function execute(program: CheckedProgram, tags: TagTable, options: ExecuteOptions = {}): void {
   const context: Context = {
     tags,
+    instances: options.instances,
+    deltaMs: options.deltaMs ?? 0,
     iterations: 0,
     statements: 0,
     loopLimit: options.loopLimit ?? LOOP_ITERATION_LIMIT,
@@ -59,6 +68,26 @@ function runBlock(statements: readonly TypedStatement[], context: Context): void
 
 function runStatement(statement: TypedStatement, context: Context): void {
   switch (statement.kind) {
+    case 'call': {
+      const state = context.instances?.get(statement.instance.toUpperCase())
+      if (!state) {
+        throw new RuntimeFault(
+          statement.line,
+          `Function block instance '${statement.instance}' has no state. Reload the Program.`,
+        )
+      }
+      for (const arg of statement.args) {
+        const value = evaluate(arg.expr, context)
+        state.values[arg.name] = statement.fbType === 'TON' || statement.fbType === 'TOF' || statement.fbType === 'TP'
+          ? value
+          : typeof value === 'number' && (arg.name === 'PV')
+            ? Math.trunc(value)
+            : value
+      }
+      executeFb(state, context.deltaMs)
+      return
+    }
+
     case 'assign': {
       const index = statement.index ? toIndex(evaluate(statement.index, context), statement.line) : undefined
       const value = coerce(evaluate(statement.expr, context), statement.type, statement.line)
@@ -141,6 +170,12 @@ function evaluate(expr: TypedExpr, context: Context): boolean | number {
     case 'literal':
       return expr.value
 
+    case 'member': {
+      const state = context.instances?.get(expr.instance.toUpperCase())
+      if (!state) throw new RuntimeFault(expr.pos.line, `Instance '${expr.instance}' has no state. Reload the Program.`)
+      return readMember(state, expr.member)
+    }
+
     case 'ref': {
       const index = expr.index ? toIndex(evaluate(expr.index, context), expr.pos.line) : undefined
       if (index === undefined) return context.tags.readScalar(expr.name)
@@ -198,6 +233,8 @@ function evaluate(expr: TypedExpr, context: Context): boolean | number {
             throw new RuntimeFault(expr.pos.line, 'MOD by zero. The divisor was 0 in this Scan.')
           }
           return Math.trunc(left) % Math.trunc(right)
+        default:
+          throw new RuntimeFault(expr.pos.line ?? null, `The operator '${String(expr.op)}' is not implemented yet.`)
       }
     }
   }
