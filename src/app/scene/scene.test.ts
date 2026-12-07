@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest'
+import { CAMERA_PRESETS, findPreset, orbitDistance } from './cameras'
+import { CELL, CELL_ENVELOPE, FOUP, LOAD_PORT } from './dimensions'
+import { materialIds, MATERIALS, type MaterialDef } from './materials'
+import { buildCell, estimateTriangles, floorGrid, MOVING_PART_IDS, outsideEnvelope, splitMoving, type Part } from './parts'
+import { createFollower, smoothTowards } from './smoothing'
+
+describe('Dimensions are real-world, not eyeballed', () => {
+  it('a FOUP is 300 mm wide because SEMI says so', () => {
+    expect(FOUP.width).toBe(0.3)
+    expect(FOUP.depth).toBeGreaterThan(0.3)
+    expect(FOUP.height).toBeGreaterThan(FOUP.depth)
+  })
+
+  it('the load port shelf sits at an ergonomic height', () => {
+    // SEMI E15.1 ports land around 900 mm: reachable standing, not a crouch.
+    expect(LOAD_PORT.shelfHeight).toBeGreaterThanOrEqual(0.85)
+    expect(LOAD_PORT.shelfHeight).toBeLessThanOrEqual(0.95)
+  })
+
+  it('the door clears the aperture it covers when it opens', () => {
+    expect(LOAD_PORT.doorWidth).toBeGreaterThan(LOAD_PORT.apertureWidth)
+    expect(LOAD_PORT.doorHeight).toBeGreaterThan(LOAD_PORT.apertureHeight)
+    expect(LOAD_PORT.doorTravel).toBeGreaterThanOrEqual(LOAD_PORT.apertureHeight)
+  })
+
+  it('the aperture is FOUP-door sized', () => {
+    expect(LOAD_PORT.apertureWidth).toBeGreaterThan(FOUP.width * 0.8)
+    expect(LOAD_PORT.apertureWidth).toBeLessThan(FOUP.width * 1.4)
+  })
+
+  it('the frame is a 60 mm extrusion at a believable tool height', () => {
+    expect(CELL.profile).toBe(0.06)
+    expect(CELL.height).toBeGreaterThanOrEqual(1.9)
+    expect(CELL.height).toBeLessThanOrEqual(2.4)
+  })
+})
+
+describe('The kit: geometry as data', () => {
+  it('gives every part a unique id', () => {
+    const { parts } = buildCell()
+    const ids = parts.map((part) => part.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('only uses materials from the shared library', () => {
+    const { parts } = buildCell()
+    for (const part of parts) expect(materialIds).toContain(part.material)
+  })
+
+  it('keeps every part inside the room', () => {
+    for (const part of [...buildCell().parts, ...floorGrid()]) {
+      expect(outsideEnvelope(part), `${part.id} is outside the Cell envelope`).toBe(false)
+    }
+  })
+
+  it('builds the Cell to the declared dimensions', () => {
+    const { parts } = buildCell()
+    const post = parts.find((part) => part.id === 'post-0')!
+    const rail = parts.find((part) => part.id === 'rail-front')!
+    expect(post.shape.kind === 'box' && post.shape.size[0]).toBe(CELL.profile)
+    expect(rail.position[1] + CELL.profile / 2).toBeCloseTo(CELL.height, 5)
+  })
+
+  it('moves the door by exactly the travel distance, and only in Y', () => {
+    const shut = buildCell({ doorOpen: 0 }).parts.find((part) => part.id === 'door')!
+    const open = buildCell({ doorOpen: 1 }).parts.find((part) => part.id === 'door')!
+
+    expect(shut.position[1] - open.position[1]).toBeCloseTo(LOAD_PORT.doorTravel, 6)
+    expect(open.position[0]).toBeCloseTo(shut.position[0], 6)
+    expect(open.position[2]).toBeCloseTo(shut.position[2], 6)
+  })
+
+  it('drops the door below the shelf, so the aperture is actually clear', () => {
+    const open = buildCell({ doorOpen: 1 }).parts.find((part) => part.id === 'door')!
+    const doorTop = open.position[1] + LOAD_PORT.doorHeight / 2
+    expect(doorTop).toBeLessThanOrEqual(LOAD_PORT.shelfHeight + LOAD_PORT.apertureHeight / 2)
+  })
+
+  it('stays inside a triangle budget a mid-range laptop can draw', () => {
+    // 60 fps with shadows is a fill-rate and draw-call problem long before it is
+    // a triangle problem, but an unbounded kit is how scenes rot.
+    const { parts } = buildCell()
+    expect(estimateTriangles(parts)).toBeLessThan(12_000)
+    expect(parts.length).toBeLessThan(90)
+  })
+
+  it('puts a label beside every Mechanism the learner can drive, inside the room', () => {
+    const { labels } = buildCell()
+    expect(labels.map((label) => label.text)).toEqual([
+      'OpenBtn',
+      'DoorOpenCmd',
+      'DoorPosition',
+      'RobotHome',
+      'TransferActive',
+    ])
+    for (const label of labels) {
+      const [x, y, z] = label.anchor
+      expect(x).toBeGreaterThanOrEqual(CELL_ENVELOPE.minX)
+      expect(x).toBeLessThanOrEqual(CELL_ENVELOPE.maxX)
+      expect(y).toBeGreaterThan(0)
+      expect(y).toBeLessThan(CELL_ENVELOPE.maxY + 0.1)
+      expect(z).toBeGreaterThanOrEqual(CELL_ENVELOPE.minZ)
+      expect(z).toBeLessThanOrEqual(CELL_ENVELOPE.maxZ)
+    }
+  })
+
+  it('prints decals as text rather than modelling letters', () => {
+    const decals = buildCell().parts.filter((part) => part.text !== undefined)
+    expect(decals.map((part) => part.text)).toContain('LOAD PORT 1')
+    for (const decal of decals) expect(decal.shape.kind).toBe('plane')
+  })
+
+  it('lays the floor out on 600 mm raised-floor tiles', () => {
+    const grid = floorGrid()
+    expect(grid.length).toBe(2 * (2 * 4 + 1))
+    const xs = grid.filter((part) => part.id.startsWith('grid-z')).map((part) => part.position[0])
+    // 600 mm tiles, so the lines are 0.6 m apart and pass through the origin.
+    expect(xs.slice(0, 3).map((x) => Number(x.toFixed(2)))).toEqual([-2.4, -1.8, -1.2])
+  })
+
+  it('exposes the parts a Mechanism needs without naming them twice', () => {
+    const parts = buildCell().parts
+    const ids = new Set(parts.map((part) => part.id))
+    for (const id of ['door', 'port-shelf', 'window', 'beacon']) expect(ids.has(id)).toBe(true)
+  })
+})
+
+describe('Materials', () => {
+  it('every material is a complete PBR definition', () => {
+    for (const [name, material] of Object.entries(MATERIALS as Record<string, MaterialDef>)) {
+      expect(material.color, name).toMatch(/^#[0-9a-f]{6}$/i)
+      expect(material.metalness, name).toBeGreaterThanOrEqual(0)
+      expect(material.metalness, name).toBeLessThanOrEqual(1)
+      expect(material.roughness, name).toBeGreaterThanOrEqual(0)
+      expect(material.roughness, name).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('makes the window the only see-through material, and it is glassy', () => {
+    const palette = MATERIALS as Record<string, MaterialDef>
+    const transparent = Object.entries(palette).filter(([, material]) => material.transparent)
+    expect(transparent.map(([name]) => name)).toEqual(['polycarbonate'])
+    expect(MATERIALS.polycarbonate.opacity).toBeLessThan(0.35)
+    expect(MATERIALS.polycarbonate.roughness).toBeLessThan(0.15)
+  })
+
+  it('keeps metal metal: brushed and anodised parts are not rough', () => {
+    for (const id of ['frameProfile', 'stainless', 'doorPlate'] as const) {
+      expect(MATERIALS[id].metalness).toBeGreaterThan(0.8)
+      expect(MATERIALS[id].roughness).toBeLessThan(0.4)
+    }
+  })
+})
+
+describe('Camera presets', () => {
+  it('offers operator, maintenance and overview', () => {
+    expect(CAMERA_PRESETS.map((preset) => preset.id)).toEqual(['operator', 'maintenance', 'overview'])
+  })
+
+  it('puts the operator at standing eye height, in front of the tool', () => {
+    const operator = findPreset('operator')
+    expect(operator.position[1]).toBeGreaterThan(1.5)
+    expect(operator.position[1]).toBeLessThan(1.75)
+    expect(operator.position[2]).toBeGreaterThan(0)
+  })
+
+  it('keeps every view within the orbit limits and pointed inside the Cell', () => {
+    for (const preset of CAMERA_PRESETS) {
+      expect(orbitDistance(preset)).toBeGreaterThanOrEqual(1.4)
+      expect(orbitDistance(preset)).toBeLessThanOrEqual(6)
+      const [x, y, z] = preset.target
+      expect(Math.abs(x)).toBeLessThanOrEqual(0.9)
+      expect(y).toBeGreaterThan(0.5)
+      expect(y).toBeLessThan(1.9)
+      expect(Math.abs(z)).toBeLessThanOrEqual(0.6)
+    }
+  })
+
+  it('gives every view a reason to exist, and a distinct one', () => {
+    const purposes = new Set(CAMERA_PRESETS.map((preset) => preset.purpose))
+    expect(purposes.size).toBe(CAMERA_PRESETS.length)
+    for (const preset of CAMERA_PRESETS) expect(preset.purpose.length).toBeGreaterThan(20)
+  })
+
+  it('throws on an unknown preset rather than showing a black screen', () => {
+    // @ts-expect-error deliberately wrong id
+    expect(() => findPreset('nope')).toThrow(/Unknown camera preset/)
+  })
+})
+
+describe('Renderer-side smoothing', () => {
+  it('does not move at all without time passing', () => {
+    expect(smoothTowards(0, 1, 0)).toBe(0)
+  })
+
+  it('never overshoots the truth', () => {
+    let value = 0
+    for (let index = 0; index < 200; index += 1) {
+      value = smoothTowards(value, 1, 16)
+      expect(value).toBeLessThanOrEqual(1)
+      expect(value).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('converges in about five time constants', () => {
+    let value = 0
+    for (let index = 0; index < 100; index += 1) value = smoothTowards(value, 1, 10, 50)
+    expect(value).toBeGreaterThan(0.99)
+  })
+
+  it('is monotone: an easing value never reverses', () => {
+    let value = 0
+    let previous = 0
+    for (let index = 0; index < 40; index += 1) {
+      value = smoothTowards(value, 1, 16, 45)
+      expect(value).toBeGreaterThanOrEqual(previous)
+      previous = value
+    }
+  })
+
+  it('snaps when the difference is below a pixel of interest', () => {
+    expect(smoothTowards(0.5, 0.5000001, 16)).toBe(0.5000001)
+  })
+
+  it('follows a target that changes between frames, as a door reversing does', () => {
+    const follower = createFollower(0)
+    follower.set(1)
+    for (let index = 0; index < 10; index += 1) follower.read(16)
+    const halfway = follower.value
+    follower.set(0)
+    for (let index = 0; index < 10; index += 1) follower.read(16)
+    expect(halfway).toBeGreaterThan(0.5)
+    expect(follower.value).toBeLessThan(halfway)
+  })
+})
+
+describe('The scene is built from data the Station owns', () => {
+  it('draws a closed door as a part that covers the aperture', () => {
+    const door = buildCell({ doorOpen: 0 }).parts.find((part) => part.id === 'door') as Part
+    const apertureTop = LOAD_PORT.shelfHeight + LOAD_PORT.apertureHeight
+    expect(door.position[1] + LOAD_PORT.doorHeight / 2).toBeGreaterThanOrEqual(LOAD_PORT.shelfHeight)
+    expect(door.position[1] - LOAD_PORT.doorHeight / 2).toBeLessThanOrEqual(apertureTop)
+  })
+})
+
+describe('The aperture is a hole, not a painted rectangle', () => {
+  it('leaves no face panel across the opening the door covers', () => {
+    // Found by drawing the elevation: a single face slab stayed solid behind the
+    // door, so opening it revealed sheet metal instead of the port interior.
+    const aperture = {
+      x: [-LOAD_PORT.apertureWidth / 2, LOAD_PORT.apertureWidth / 2],
+      y: [LOAD_PORT.shelfHeight, LOAD_PORT.shelfHeight + LOAD_PORT.apertureHeight],
+    }
+    const facePanels = buildCell().parts.filter((part) => part.id.startsWith('face-') && part.shape.kind === 'box')
+
+    expect(facePanels.length).toBeGreaterThan(3)
+    for (const panel of facePanels) {
+      if (panel.shape.kind !== 'box') continue
+      const [w, h] = panel.shape.size
+      const overlapsX =
+        panel.position[0] - w / 2 < aperture.x[1] - 0.001 && panel.position[0] + w / 2 > aperture.x[0] + 0.001
+      const overlapsY =
+        panel.position[1] - h / 2 < aperture.y[1] - 0.001 && panel.position[1] + h / 2 > aperture.y[0] + 0.001
+      expect(overlapsX && overlapsY, `${panel.id} still covers the aperture`).toBe(false)
+    }
+  })
+
+  it('puts something dark behind the aperture, so an open door shows the port', () => {
+    const interior = buildCell().parts.find((part) => part.id === 'port-interior')
+    expect(interior?.material).toBe('rubber')
+  })
+
+  it('the four face panels fit the 60 mm profile they sit in', () => {
+    const panels = buildCell().parts.filter((part) => part.id.startsWith('face-') && part.id.includes('aperture'))
+    const widest = Math.max(...panels.map((panel) => (panel.shape.kind === 'box' ? panel.shape.size[0] : 0)))
+    expect(widest).toBeLessThanOrEqual(CELL.width - 2 * CELL.profile + 0.001)
+  })
+})
+
+describe('Moving parts are separated from the kit', () => {
+  it('moves only the door and its seal', () => {
+    const { moving, fixed } = splitMoving(buildCell().parts)
+    expect(moving.map((part) => part.id).sort()).toEqual([...MOVING_PART_IDS].sort())
+    expect(fixed.length).toBeGreaterThan(30)
+  })
+
+  it('keeps total part counts stable between shut and open, so nothing is rebuilt', () => {
+    expect(buildCell({ doorOpen: 1 }).parts.length).toBe(buildCell({ doorOpen: 0 }).parts.length)
+  })
+})

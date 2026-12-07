@@ -1,108 +1,228 @@
-import { ContactShadows, OrbitControls } from '@react-three/drei'
-import { Canvas } from '@react-three/fiber'
-import { Suspense } from 'react'
+import { ContactShadows, Environment, Html, Lightformer, OrbitControls } from '@react-three/drei'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { ACESFilmicToneMapping, CanvasTexture, DoubleSide, Group, SRGBColorSpace, Vector3 } from 'three'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import { findPreset, type CameraPreset } from './scene/cameras'
+import { LOAD_PORT } from './scene/dimensions'
+import { MATERIALS, type MaterialDef } from './scene/materials'
+import { buildCell, floorGrid, splitMoving, type Part, type SceneLabel } from './scene/parts'
+import { createFollower } from './scene/smoothing'
 
-const METAL = { color: '#c9ced6', metalness: 0.85, roughness: 0.35 }
-const PANEL = { color: '#e8eaee', metalness: 0.2, roughness: 0.6 }
-const DARK = { color: '#2a2f36', metalness: 0.4, roughness: 0.7 }
-
-function AluminiumFrame() {
-  const posts: [number, number, number][] = [
-    [-0.6, 0, -0.45],
-    [0.6, 0, -0.45],
-    [-0.6, 0, 0.45],
-    [0.6, 0, 0.45],
-  ]
-  return (
-    <group>
-      {posts.map(([x, , z]) => (
-        <mesh key={`${x}${z}`} position={[x, 0.95, z]} castShadow>
-          <boxGeometry args={[0.06, 1.9, 0.06]} />
-          <meshStandardMaterial {...METAL} />
-        </mesh>
-      ))}
-      <mesh position={[0, 1.9, 0]} castShadow>
-        <boxGeometry args={[1.26, 0.06, 0.96]} />
-        <meshStandardMaterial {...METAL} />
-      </mesh>
-      <mesh position={[0, 1.9, -0.45]} castShadow>
-        <boxGeometry args={[1.26, 0.06, 0.06]} />
-        <meshStandardMaterial {...METAL} />
-      </mesh>
-      <mesh position={[0, 1.9, 0.45]} castShadow>
-        <boxGeometry args={[1.26, 0.06, 0.06]} />
-        <meshStandardMaterial {...METAL} />
-      </mesh>
-    </group>
-  )
+/** Prints text into a texture, so a decal costs 2 triangles instead of a font. */
+function useDecalTexture(text: string | undefined) {
+  return useMemo(() => {
+    if (!text) return null
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 128
+    const context = canvas.getContext('2d')
+    if (context) {
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.fillStyle = '#e8ecf1'
+      context.font = '600 56px ui-sans-serif, system-ui, sans-serif'
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.fillText(text, canvas.width / 2, canvas.height / 2)
+    }
+    const texture = new CanvasTexture(canvas)
+    texture.colorSpace = SRGBColorSpace
+    texture.anisotropy = 4
+    return texture
+  }, [text])
 }
 
-function LoadPort() {
-  return (
-    <group>
-      <mesh position={[0, 0.9, -0.42]} receiveShadow castShadow>
-        <boxGeometry args={[1.1, 1.7, 0.06]} />
-        <meshStandardMaterial {...PANEL} />
-      </mesh>
-      <mesh position={[0, 0.7, 0.02]} castShadow>
-        <boxGeometry args={[0.62, 0.5, 0.02]} />
-        <meshStandardMaterial {...DARK} />
-      </mesh>
-      <mesh position={[0, 0.42, 0.28]} castShadow receiveShadow>
-        <boxGeometry args={[0.7, 0.06, 0.5]} />
-        <meshStandardMaterial {...METAL} />
-      </mesh>
-      <mesh position={[0, 0.62, 0.28]} castShadow>
-        <boxGeometry args={[0.42, 0.34, 0.4]} />
-        <meshStandardMaterial color="#3d4753" metalness={0.1} roughness={0.5} transparent opacity={0.85} />
-      </mesh>
-    </group>
-  )
-}
+function PartMesh({ part }: { part: Part }) {
+  // Widened to MaterialDef: `satisfies` keeps each entry's literal type, which
+  // would make the optional fields (transparent, emissive) invisible here.
+  const def: MaterialDef = MATERIALS[part.material]
+  const decal = useDecalTexture(part.text)
 
-function Door({ open }: { open: number }) {
   return (
-    <group position={[0, 0.7, 0.04]}>
-      <mesh position={[0, -0.25 + open * 0.42, 0]} castShadow>
-        <boxGeometry args={[0.6, 0.48, 0.03]} />
-        <meshStandardMaterial color="#b9c0c9" metalness={0.9} roughness={0.25} />
-      </mesh>
-    </group>
-  )
-}
-
-function Floor() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-      <planeGeometry args={[8, 8]} />
-      <meshStandardMaterial color="#1d2228" roughness={0.9} metalness={0.1} />
+    <mesh
+      name={part.id}
+      position={[part.position[0], part.position[1], part.position[2]]}
+      rotation={part.rotation ? [part.rotation[0], part.rotation[1], part.rotation[2]] : [0, 0, 0]}
+      castShadow={part.shadow === 'cast' || part.shadow === 'both'}
+      receiveShadow={part.shadow === 'receive' || part.shadow === 'both'}
+    >
+      {part.shape.kind === 'box' && <boxGeometry args={[part.shape.size[0], part.shape.size[1], part.shape.size[2]]} />}
+      {part.shape.kind === 'cylinder' && (
+        <cylinderGeometry args={[part.shape.radius, part.shape.radius, part.shape.height, part.shape.segments ?? 16]} />
+      )}
+      {part.shape.kind === 'plane' && <planeGeometry args={[part.shape.width, part.shape.height]} />}
+      {decal ? (
+        <meshBasicMaterial map={decal} transparent toneMapped={false} side={DoubleSide} depthWrite={false} />
+      ) : (
+        <meshStandardMaterial
+          color={def.color}
+          metalness={def.metalness}
+          roughness={def.roughness}
+          transparent={def.transparent ?? false}
+          opacity={def.opacity ?? 1}
+          {...(part.shape.kind === 'plane' ? { side: DoubleSide } : {})}
+          emissive={def.emissive ?? '#000000'}
+          emissiveIntensity={def.emissiveIntensity ?? 0}
+        />
+      )}
     </mesh>
   )
 }
 
-export function Scene({ doorOpen }: { doorOpen: number }) {
+/**
+ * The Cell. Everything static is built once; the door is a child group that the
+ * render loop translates, so a moving Mechanism creates no React work at all.
+ */
+function CellBody({ doorOpen }: { doorOpen: number }) {
+  const { fixed, moving } = useMemo(() => splitMoving(buildCell().parts), [])
+  const grid = useMemo(() => floorGrid(), [])
+  const door = useRef<Group>(null)
+  const follower = useRef(createFollower(0, 40))
+  const target = useRef(0)
+
+  target.current = doorOpen
+
+  useFrame((_, delta) => {
+    const group = door.current
+    if (!group) return
+    follower.current.set(target.current)
+    const openness = follower.current.read(delta * 1000)
+    // The Station owns DoorPosition; this only decides where to draw the plate.
+    group.position.y = -openness * LOAD_PORT.doorTravel
+  })
+
   return (
-    <Canvas shadows camera={{ position: [2.2, 1.7, 2.4], fov: 45 }}>
-      <color attach="background" args={['#12161b']} />
-      <hemisphereLight intensity={0.6} groundColor="#1a1f24" />
+    <group>
+      {grid.map((part) => (
+        <PartMesh key={part.id} part={part} />
+      ))}
+      {fixed.map((part) => (
+        <PartMesh key={part.id} part={part} />
+      ))}
+      <group ref={door}>
+        {moving.map((part) => (
+          <PartMesh key={part.id} part={part} />
+        ))}
+      </group>
+    </group>
+  )
+}
+
+function TagLabels({ labels, visible }: { labels: readonly SceneLabel[]; visible: boolean }) {
+  if (!visible) return null
+  return (
+    <>
+      {labels.map((label) => (
+        <Html
+          key={label.id}
+          position={[label.anchor[0], label.anchor[1], label.anchor[2]]}
+          center
+          distanceFactor={2.4}
+          zIndexRange={[20, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <span className="tag-label">{label.text}</span>
+        </Html>
+      ))}
+    </>
+  )
+}
+
+/**
+ * Eases the camera to a preset. A teleport between views loses the viewer's
+ * sense of which side of the tool they are on.
+ */
+function CameraRig({ preset }: { preset: CameraPreset }) {
+  const { camera } = useThree()
+  const controls = useRef<OrbitControlsImpl>(null)
+  const goal = useRef({ position: new Vector3(), target: new Vector3() })
+
+  useEffect(() => {
+    goal.current.position.set(preset.position[0], preset.position[1], preset.position[2])
+    goal.current.target.set(preset.target[0], preset.target[1], preset.target[2])
+  }, [preset])
+
+  useFrame((_, delta) => {
+    const orbit = controls.current
+    if (!orbit) return
+    // Frame-rate independent, and done in about half a second.
+    const alpha = 1 - Math.exp(-delta / 0.16)
+    camera.position.lerp(goal.current.position, alpha)
+    orbit.target.lerp(goal.current.target, alpha)
+    orbit.update()
+  })
+
+  return (
+    <OrbitControls
+      ref={controls}
+      enablePan={false}
+      enableDamping
+      dampingFactor={0.08}
+      minDistance={1.4}
+      maxDistance={6}
+      maxPolarAngle={Math.PI / 2.05}
+    />
+  )
+}
+
+/**
+ * Contact shadows under the tool, lit by lightformers rather than a downloaded
+ * HDR: the scene must work offline, and an asset fetched at runtime is a
+ * dependency nobody can see in the repository.
+ */
+function Studio() {
+  return (
+    <>
+      <Environment resolution={128} frames={1}>
+        <Lightformer form="rect" intensity={2.4} position={[2, 3, 2]} scale={[4, 4, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.1} position={[-3, 2, -1]} scale={[4, 3, 1]} color="#9fb6cc" target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={0.7} position={[0, 4, -3]} scale={[6, 1, 1]} target={[0, 0, 0]} />
+      </Environment>
+      <ambientLight intensity={0.35} />
       <directionalLight
-        position={[3, 5, 2]}
-        intensity={2.1}
+        position={[2.6, 4.2, 2.2]}
+        intensity={2.2}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-3}
-        shadow-camera-right={3}
-        shadow-camera-top={3}
-        shadow-camera-bottom={-3}
+        shadow-camera-left={-2.5}
+        shadow-camera-right={2.5}
+        shadow-camera-top={2.5}
+        shadow-camera-bottom={-2.5}
+        shadow-bias={-0.0004}
       />
-      <Suspense fallback={null}>
-        <Floor />
-        <AluminiumFrame />
-        <LoadPort />
-        <Door open={doorOpen} />
-        <ContactShadows position={[0, 0.001, 0]} opacity={0.55} scale={6} blur={2.2} far={2} />
-      </Suspense>
-      <OrbitControls enablePan={false} minDistance={1.4} maxDistance={6} maxPolarAngle={Math.PI / 2.05} />
+      <ContactShadows position={[0, 0.002, 0]} opacity={0.5} scale={5} blur={2.4} far={1.6} resolution={512} />
+    </>
+  )
+}
+
+export interface SceneProps {
+  doorOpen: number
+  presetId: CameraPreset['id']
+  showLabels: boolean
+}
+
+export function Scene({ doorOpen, presetId, showLabels }: SceneProps) {
+  const preset = useMemo(() => findPreset(presetId), [presetId])
+  const labels = useMemo(() => buildCell().labels, [])
+
+  return (
+    <Canvas
+      shadows
+      dpr={[1, 1.75]}
+      camera={{
+        position: [preset.position[0], preset.position[1], preset.position[2]],
+        fov: 42,
+        near: 0.05,
+        far: 40,
+      }}
+      gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+    >
+      <color attach="background" args={['#10141a']} />
+      <fog attach="fog" args={['#10141a', 6, 14]} />
+      <Studio />
+      <CellBody doorOpen={doorOpen} />
+      <TagLabels labels={labels} visible={showLabels} />
+      <CameraRig preset={preset} />
     </Canvas>
   )
 }

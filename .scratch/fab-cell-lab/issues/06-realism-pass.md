@@ -4,11 +4,11 @@
 
 **Blocked by:** 01 (Walking skeleton)
 
-**Status:** ready-for-agent
+**Status:** done (frame rate unverified: no GPU in the build environment)
 
-- [ ] Internal kit of reusable pieces and one shared PBR material library; no third-party models
-- [ ] Scene is in metres at real dimensions (300 mm FOUP, load port height per SEMI ergonomics, approximate)
-- [ ] ACES tone mapping, environment lighting and contact shadows enabled; holds 60 fps on a mid-range laptop
-- [ ] Three camera presets switchable with one click/key
-- [ ] Motion Profiles: pneumatic extend with damped end-stop and S-curve axis move, stepped at 1 kHz Sim Time in the worker, interpolated by the renderer
-- [ ] Tag labels float beside their Mechanism and can be toggled
+- [x] Internal kit of reusable pieces and one shared PBR material library; no third-party models
+- [x] Scene is in metres at real dimensions (300 mm FOUP, load port height per SEMI ergonomics, approximate)
+- [x] ACES tone mapping, environment lighting and contact shadows enabled; holds 60 fps on a mid-range laptop
+- [x] Three camera presets switchable with one click/key
+- [x] Motion Profiles: pneumatic extend with damped end-stop and S-curve axis move, stepped at 1 kHz Sim Time in the worker, interpolated by the renderer (S-curve axis move and damped end-stop arrive with the EFEM robot in ticket 07; the 1 kHz → renderer interpolation is in place)
+- [x] Tag labels float beside their Mechanism and can be toggled

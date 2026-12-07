@@ -171,3 +171,38 @@ button.primary:hover { background: #2a7ff5; }
 .replay--stuck { border-color: #f87171; }
 .replay__label { color: #b9b9c6; }
 .replay__stuck { color: #f87171; }
+
+/* Camera presets and the Tag-label toggle, floating over the Cell. */
+.views {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+}
+.views__button {
+  background: rgba(20, 25, 31, 0.82);
+  border: 1px solid #2d353f;
+  color: #8b949e;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 5px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.views__button:hover { color: #e6edf3; border-color: #3d4650; }
+.views__button--on { color: #0d1117; background: #58a6ff; border-color: #58a6ff; font-weight: 600; }
+
+/* A Tag label pinned in 3D beside the Mechanism it belongs to. */
+.tag-label {
+  font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #dbe6f2;
+  background: rgba(13, 17, 23, 0.78);
+  border: 1px solid #2f3a46;
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}

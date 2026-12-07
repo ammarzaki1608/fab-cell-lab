@@ -4,6 +4,7 @@ import { Editor } from './Editor'
 import { LabPanel } from './LabPanel'
 import { browserStore, loadProgress, saveProgress } from './progress'
 import { Scene } from './Scene'
+import { CAMERA_PRESETS, type CameraPreset } from './scene/cameras'
 import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
 
@@ -24,6 +25,8 @@ const INITIAL_VALUES: Record<string, boolean | number | readonly number[]> = Obj
 export default function App() {
   const station = useStation()
   const [restored] = useState(() => loadProgress(STORE, LAB))
+  const [preset, setPreset] = useState<CameraPreset['id']>('operator')
+  const [showLabels, setShowLabels] = useState(true)
   const [source, setSource] = useState(restored.source)
   const [passedIds, setPassedIds] = useState<readonly string[]>(restored.passed)
   const [scrubTo, setScrubTo] = useState<number | null>(null)
@@ -59,6 +62,20 @@ export default function App() {
   const viewing = station.inspected !== null
 
   const forcedSet = useMemo(() => new Set(station.forced), [station.forced])
+
+  // 1/2/3 switch view, L toggles the labels. Ignored while typing, so a Program
+  // may contain the digit 1 without the camera moving.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      const index = Number(event.key) - 1
+      if (index >= 0 && index < CAMERA_PRESETS.length) setPreset(CAMERA_PRESETS[index].id)
+      if (event.key.toLowerCase() === 'l') setShowLabels((shown) => !shown)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const toggleForce = (name: string) => {
     if (forcedSet.has(name)) station.force(name, null)
@@ -135,8 +152,27 @@ export default function App() {
 
       <section className="pane pane--scene">
         <SceneBoundary>
-          <Scene doorOpen={doorOpen} />
+          <Scene doorOpen={doorOpen} presetId={preset} showLabels={showLabels} />
         </SceneBoundary>
+        <div className="views">
+          {CAMERA_PRESETS.map((candidate, index) => (
+            <button
+              key={candidate.id}
+              className={candidate.id === preset ? 'views__button views__button--on' : 'views__button'}
+              onClick={() => setPreset(candidate.id)}
+              title={`${candidate.purpose} (key ${index + 1})`}
+            >
+              {candidate.label}
+            </button>
+          ))}
+          <button
+            className={showLabels ? 'views__button views__button--on' : 'views__button'}
+            onClick={() => setShowLabels((shown) => !shown)}
+            title="Show or hide Tag labels (key L)"
+          >
+            Tags
+          </button>
+        </div>
         <div className="hud">
           {viewing ? `inspecting scan ${shown.scan}` : `scan ${shown.scan}`} ·{' '}
           {(shown.simTimeMs / 1000).toFixed(2)} s sim
