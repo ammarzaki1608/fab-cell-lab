@@ -1,9 +1,10 @@
 import { ContactShadows, Environment, Html, Lightformer, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { ACESFilmicToneMapping, CanvasTexture, DoubleSide, Group, SRGBColorSpace, Vector3 } from 'three'
+import { ACESFilmicToneMapping, CanvasTexture, DoubleSide, Group, SRGBColorSpace } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { findPreset, type CameraPreset } from './scene/cameras'
+import { createRig, poseOf } from './scene/cameraRig'
 import { LOAD_PORT } from './scene/dimensions'
 import { MATERIALS, type MaterialDef } from './scene/materials'
 import { buildCell, floorGrid, splitMoving, type Part, type SceneLabel } from './scene/parts'
@@ -129,38 +130,48 @@ function TagLabels({ labels, visible }: { labels: readonly SceneLabel[]; visible
 }
 
 /**
- * Eases the camera to a preset. A teleport between views loses the viewer's
- * sense of which side of the tool they are on.
+ * Eases the camera to a preset, then hands control to the user.
+ *
+ * The rig only touches the camera while it is flying. The moment the user drags
+ * or wheels, `onStart` releases it for good — otherwise every orbit is undone a
+ * frame later and the scene cannot be turned.
  */
-function CameraRig({ preset }: { preset: CameraPreset }) {
+function CameraRig({ preset, takeBack }: { preset: CameraPreset; takeBack: number }) {
   const { camera } = useThree()
   const controls = useRef<OrbitControlsImpl>(null)
-  const goal = useRef({ position: new Vector3(), target: new Vector3() })
+  const rig = useRef(createRig())
 
   useEffect(() => {
-    goal.current.position.set(preset.position[0], preset.position[1], preset.position[2])
-    goal.current.target.set(preset.target[0], preset.target[1], preset.target[2])
-  }, [preset])
+    // `takeBack` changes every time a preset button is pressed, so pressing the
+    // button you are already on flies home again instead of doing nothing.
+    rig.current.goTo(poseOf(preset))
+  }, [preset, takeBack])
 
   useFrame((_, delta) => {
     const orbit = controls.current
     if (!orbit) return
-    // Frame-rate independent, and done in about half a second.
-    const alpha = 1 - Math.exp(-delta / 0.16)
-    camera.position.lerp(goal.current.position, alpha)
-    orbit.target.lerp(goal.current.target, alpha)
+    const step = rig.current.step(delta * 1000, {
+      position: [camera.position.x, camera.position.y, camera.position.z],
+      target: [orbit.target.x, orbit.target.y, orbit.target.z],
+    })
+    if (!step) return
+    camera.position.set(step.position[0], step.position[1], step.position[2])
+    orbit.target.set(step.target[0], step.target[1], step.target[2])
     orbit.update()
   })
 
   return (
     <OrbitControls
       ref={controls}
-      enablePan={false}
+      onStart={() => rig.current.release()}
+      enablePan
+      enableZoom
+      zoomSpeed={0.85}
       enableDamping
       dampingFactor={0.08}
-      minDistance={1.4}
-      maxDistance={6}
-      maxPolarAngle={Math.PI / 2.05}
+      minDistance={0.4}
+      maxDistance={7}
+      maxPolarAngle={Math.PI / 2.02}
     />
   )
 }
@@ -174,14 +185,16 @@ function Studio() {
   return (
     <>
       <Environment resolution={128} frames={1}>
-        <Lightformer form="rect" intensity={2.4} position={[2, 3, 2]} scale={[4, 4, 1]} target={[0, 0, 0]} />
-        <Lightformer form="rect" intensity={1.1} position={[-3, 2, -1]} scale={[4, 3, 1]} color="#9fb6cc" target={[0, 0, 0]} />
-        <Lightformer form="rect" intensity={0.7} position={[0, 4, -3]} scale={[6, 1, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={3.4} position={[2, 3, 2]} scale={[4, 4, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.8} position={[-3, 2, -1]} scale={[4, 3, 1]} color="#9fb6cc" target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.4} position={[0, 4, -3]} scale={[6, 1, 1]} target={[0, 0, 0]} />
+        {/* A low front fill, so the stainless catches a highlight instead of a flat grey. */}
+        <Lightformer form="rect" intensity={0.9} position={[1.4, 0.4, 3]} scale={[3, 1.2, 1]} color="#dfe9f5" target={[0, 0.8, 0]} />
       </Environment>
-      <ambientLight intensity={0.35} />
+      <ambientLight intensity={0.26} />
       <directionalLight
         position={[2.6, 4.2, 2.2]}
-        intensity={2.2}
+        intensity={2.6}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-2.5}
@@ -198,10 +211,12 @@ function Studio() {
 export interface SceneProps {
   doorOpen: number
   presetId: CameraPreset['id']
+  /** Bumped whenever the user asks for a view, so repeats re-frame. */
+  takeBack?: number
   showLabels: boolean
 }
 
-export function Scene({ doorOpen, presetId, showLabels }: SceneProps) {
+export function Scene({ doorOpen, presetId, takeBack = 0, showLabels }: SceneProps) {
   const preset = useMemo(() => findPreset(presetId), [presetId])
   const labels = useMemo(() => buildCell().labels, [])
 
@@ -215,14 +230,14 @@ export function Scene({ doorOpen, presetId, showLabels }: SceneProps) {
         near: 0.05,
         far: 40,
       }}
-      gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
+      gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
     >
       <color attach="background" args={['#10141a']} />
       <fog attach="fog" args={['#10141a', 6, 14]} />
       <Studio />
       <CellBody doorOpen={doorOpen} />
       <TagLabels labels={labels} visible={showLabels} />
-      <CameraRig preset={preset} />
+      <CameraRig preset={preset} takeBack={takeBack} />
     </Canvas>
   )
 }

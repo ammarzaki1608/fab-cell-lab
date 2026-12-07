@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CAMERA_PRESETS, findPreset, orbitDistance } from './cameras'
+import { CAMERA_PRESETS, findPreset, orbitDistance, standoff } from './cameras'
+import { createRig, poseOf } from './cameraRig'
 import { CELL, CELL_ENVELOPE, FOUP, LOAD_PORT } from './dimensions'
 import { materialIds, MATERIALS, type MaterialDef } from './materials'
 import { buildCell, estimateTriangles, floorGrid, MOVING_PART_IDS, outsideEnvelope, splitMoving, type Part } from './parts'
@@ -183,6 +184,14 @@ describe('Camera presets', () => {
     for (const preset of CAMERA_PRESETS) expect(preset.purpose.length).toBeGreaterThan(20)
   })
 
+  it('stands far enough back that a view is of the tool, not of one panel', () => {
+    // The maintenance view was 1.4 m from the Cell on paper, but framed a blank
+    // side panel: it was too close for the wide end of its subject.
+    for (const preset of CAMERA_PRESETS) {
+      expect(standoff(preset), `${preset.id} is a close-up`).toBeGreaterThanOrEqual(1.4)
+    }
+  })
+
   it('throws on an unknown preset rather than showing a black screen', () => {
     // @ts-expect-error deliberately wrong id
     expect(() => findPreset('nope')).toThrow(/Unknown camera preset/)
@@ -287,5 +296,99 @@ describe('Moving parts are separated from the kit', () => {
 
   it('keeps total part counts stable between shut and open, so nothing is rebuilt', () => {
     expect(buildCell({ doorOpen: 1 }).parts.length).toBe(buildCell({ doorOpen: 0 }).parts.length)
+  })
+})
+
+describe('Camera rig: it eases to a preset, then lets go', () => {
+  const home = { position: [2.4, 2.9, 2.6] as const, target: [0, 0.9, 0] as const }
+  const origin = { position: [0, 0, 0] as const, target: [0, 0, 0] as const }
+
+  it('flies toward the goal and lands exactly on it', () => {
+    const rig = createRig()
+    rig.goTo(home)
+    let pose: { position: readonly [number, number, number]; target: readonly [number, number, number] } = origin
+    let step = null as ReturnType<typeof rig.step>
+    for (let index = 0; index < 200; index += 1) {
+      step = rig.step(16, pose)
+      if (!step) break
+      pose = step
+      if (step.done) break
+    }
+    expect(step?.done).toBe(true)
+    expect(pose.position).toEqual([2.4, 2.9, 2.6])
+  })
+
+  it('gives up control once it has arrived, so an orbit survives', () => {
+    // The bug the user hit: the rig kept pulling the camera home after release,
+    // so a drag worked only while the mouse was held down.
+    const rig = createRig()
+    rig.goTo(origin)
+    let pose = { position: [0.2, 0.2, 0.2] as const, target: [0, 0, 0] as const }
+    for (let index = 0; index < 300; index += 1) {
+      const step = rig.step(16, pose)
+      if (!step) break
+      pose = { position: step.position, target: step.target } as never
+    }
+
+    expect(rig.isFlying()).toBe(false)
+    expect(rig.step(16, pose)).toBeNull()
+  })
+
+  it('lets go the instant the user touches the mouse, mid-flight', () => {
+    const rig = createRig()
+    rig.goTo(home)
+    const first = rig.step(16, origin)
+    expect(first).not.toBeNull()
+    rig.release()
+    expect(rig.isFlying()).toBe(false)
+    expect(rig.step(16, { position: first!.position, target: first!.target })).toBeNull()
+  })
+
+  it('takes control back when a preset is chosen again', () => {
+    const rig = createRig()
+    rig.goTo(home)
+    rig.release()
+    expect(rig.step(16, origin)).toBeNull()
+    rig.goTo(home)
+    expect(rig.step(16, origin)).not.toBeNull()
+  })
+
+  it('moves the same distance in a second whether the screen runs at 30 or 144 fps', () => {
+    const travel = (fps: number) => {
+      const rig = createRig()
+      rig.goTo(home)
+      let pose = { position: [0, 0, 0] as const, target: [0, 0, 0] as const }
+      for (let index = 0; index < fps; index += 1) {
+        const step = rig.step(1000 / fps, pose)
+        if (!step) break
+        pose = { position: step.position, target: step.target } as never
+      }
+      return Math.hypot(pose.position[0] - 2.4, pose.position[1] - 2.9, pose.position[2] - 2.6)
+    }
+    expect(Math.abs(travel(30) - travel(144))).toBeLessThan(0.05)
+  })
+
+  it('never overshoots, and never reverses direction', () => {
+    const rig = createRig()
+    rig.goTo(home)
+    let pose = { position: [0, 0, 0] as const, target: [0, 0, 0] as const }
+    let previous = Math.hypot(...(home.position as unknown as [number, number, number]))
+    for (let index = 0; index < 120; index += 1) {
+      const step = rig.step(16, pose)
+      if (!step) break
+      pose = { position: step.position, target: step.target } as never
+      const remaining = Math.hypot(pose.position[0] - 2.4, pose.position[1] - 2.9, pose.position[2] - 2.6)
+      expect(remaining).toBeLessThanOrEqual(previous + 1e-9)
+      previous = remaining
+    }
+  })
+
+  it('a preset pose survives being handed to the rig: no shared mutable arrays', () => {
+    const preset = findPreset('operator')
+    const pose = poseOf(preset)
+    const rig = createRig()
+    rig.goTo(pose)
+    rig.step(16, { position: [9, 9, 9], target: [9, 9, 9] })
+    expect(preset.position).toEqual([1.25, 1.62, 2.05])
   })
 })

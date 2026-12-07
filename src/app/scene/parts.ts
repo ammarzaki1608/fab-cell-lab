@@ -226,7 +226,7 @@ export function buildCell({ doorOpen = 0 }: BuildOptions = {}): CellScene {
     {
       id: 'beacon',
       material: 'beacon',
-      shape: { kind: 'cylinder', radius: 0.035, height: 0.09, segments: 16 },
+      shape: { kind: 'cylinder', radius: 0.04, height: 0.1, segments: 24 },
       position: [0.47, height - 0.02, 0.36],
       shadow: 'cast',
     },

@@ -16,11 +16,11 @@ export interface MaterialDef {
 
 export const MATERIALS = {
   /** Anodised aluminium extrusion: the frame of every tool in a fab. */
-  frameProfile: { color: '#c6cad0', metalness: 0.92, roughness: 0.3 },
+  frameProfile: { color: '#c6cad0', metalness: 0.92, roughness: 0.26 },
   /** Painted sheet-metal panel. */
-  panelPainted: { color: '#e7e9ed', metalness: 0.12, roughness: 0.55 },
+  panelPainted: { color: '#e7e9ed', metalness: 0.12, roughness: 0.46 },
   /** Brushed stainless: load port face, shelf. */
-  stainless: { color: '#b4bac2', metalness: 0.88, roughness: 0.32 },
+  stainless: { color: '#b4bac2', metalness: 0.88, roughness: 0.24 },
   /** Polycarbonate window: you can see the EFEM through it. */
   polycarbonate: { color: '#93a9bb', metalness: 0.02, roughness: 0.06, transparent: true, opacity: 0.2 },
   /** Grey cable trunking along the top rail. */
@@ -34,7 +34,7 @@ export const MATERIALS = {
   /** Printed labels and decals. */
   decal: { color: '#f2f4f7', metalness: 0.0, roughness: 0.75 },
   /** Amber status beacon. */
-  beacon: { color: '#f0a020', metalness: 0.1, roughness: 0.4, emissive: '#ff9d00', emissiveIntensity: 1.4 },
+  beacon: { color: '#f0a020', metalness: 0.1, roughness: 0.4, emissive: '#ff9d00', emissiveIntensity: 0.9 },
   /** Equipment base kick plate, darker than the panels. */
   basePlate: { color: '#3a4048', metalness: 0.5, roughness: 0.55 },
 } as const satisfies Record<string, MaterialDef>

@@ -27,6 +27,14 @@ export default function App() {
   const [restored] = useState(() => loadProgress(STORE, LAB))
   const [preset, setPreset] = useState<CameraPreset['id']>('operator')
   const [showLabels, setShowLabels] = useState(true)
+  const [takeBack, setTakeBack] = useState(0)
+
+  // Choosing a view also takes the camera back from the user; pressing the
+  // button you are already on re-frames instead of doing nothing.
+  const choosePreset = (id: CameraPreset['id']) => {
+    setPreset(id)
+    setTakeBack((count) => count + 1)
+  }
   const [source, setSource] = useState(restored.source)
   const [passedIds, setPassedIds] = useState<readonly string[]>(restored.passed)
   const [scrubTo, setScrubTo] = useState<number | null>(null)
@@ -70,7 +78,10 @@ export default function App() {
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
       const index = Number(event.key) - 1
-      if (index >= 0 && index < CAMERA_PRESETS.length) setPreset(CAMERA_PRESETS[index].id)
+      if (index >= 0 && index < CAMERA_PRESETS.length) {
+        setPreset(CAMERA_PRESETS[index].id)
+        setTakeBack((count) => count + 1)
+      }
       if (event.key.toLowerCase() === 'l') setShowLabels((shown) => !shown)
     }
     window.addEventListener('keydown', onKey)
@@ -152,14 +163,14 @@ export default function App() {
 
       <section className="pane pane--scene">
         <SceneBoundary>
-          <Scene doorOpen={doorOpen} presetId={preset} showLabels={showLabels} />
+          <Scene doorOpen={doorOpen} presetId={preset} takeBack={takeBack} showLabels={showLabels} />
         </SceneBoundary>
         <div className="views">
           {CAMERA_PRESETS.map((candidate, index) => (
             <button
               key={candidate.id}
               className={candidate.id === preset ? 'views__button views__button--on' : 'views__button'}
-              onClick={() => setPreset(candidate.id)}
+              onClick={() => choosePreset(candidate.id)}
               title={`${candidate.purpose} (key ${index + 1})`}
             >
               {candidate.label}

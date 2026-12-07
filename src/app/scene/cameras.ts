@@ -20,15 +20,15 @@ export const CAMERA_PRESETS: readonly CameraPreset[] = [
   {
     id: 'operator',
     label: 'Operator',
-    position: [1.05, 1.62, 1.85],
+    position: [1.25, 1.62, 2.05],
     target: [0, 1.05, 0.1],
     purpose: 'What the operator sees at the load port, at standing eye height',
   },
   {
     id: 'maintenance',
     label: 'Maintenance',
-    position: [-2.0, 1.5, 0.5],
-    target: [-0.45, 1.2, -0.05],
+    position: [-2.35, 1.55, 1.0],
+    target: [-0.3, 1.1, -0.05],
     purpose: 'The EFEM side: robot, aligner and the window into the transfer chamber',
   },
   {
@@ -39,6 +39,23 @@ export const CAMERA_PRESETS: readonly CameraPreset[] = [
     purpose: 'The whole Cell, for judging a sequence end to end',
   },
 ]
+
+/**
+ * How far the eye stands off the Cell's own surfaces. A preset that sits a
+ * forearm's length from a panel shows a flat grey wall, which is what the
+ * first maintenance view did.
+ */
+export function standoff(preset: CameraPreset): number {
+  const across = (value: number, half: number) => Math.max(0, Math.abs(value) - half)
+  const [x, y, z] = preset.position
+  // The Cell's outside faces: 1.26 wide, 2.0 tall, 0.96 deep, on the floor.
+  const dx = across(x, 0.63)
+  const dy = y < 0 ? -y : y > CELL_HEIGHT ? y - CELL_HEIGHT : 0
+  const dz = across(z, 0.48)
+  return Math.hypot(dx, dy, dz)
+}
+
+const CELL_HEIGHT = 2.0
 
 export function findPreset(id: CameraPreset['id']): CameraPreset {
   const preset = CAMERA_PRESETS.find((candidate) => candidate.id === id)
