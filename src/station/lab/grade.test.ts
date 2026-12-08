@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createStation, loadPortDoorCell } from '../index'
+import { createStation, efemCell } from '../index'
 import type { CellConfig, TagValue } from '../types'
 import { gradeLab } from './grade'
 import { LABS, findLab, lab1 } from './index'
@@ -304,7 +304,7 @@ describe('Lab lookup', () => {
   })
 
   it('Lab 1 offers every Tag of its Cell, and nothing else', () => {
-    expect([...lab1.allowedTags].sort()).toEqual(loadPortDoorCell.tags.map((tag) => tag.name).sort())
+    expect([...lab1.allowedTags].sort()).toEqual(efemCell.tags.map((tag) => tag.name).sort())
   })
 })
 

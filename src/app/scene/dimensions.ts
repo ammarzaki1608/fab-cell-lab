@@ -33,6 +33,30 @@ export const LOAD_PORT = {
   doorTravel: 0.42,
 } as const
 
+/**
+ * The overhead rail the OHT runs on. It is fab infrastructure, not part of the
+ * tool, so it sits outside the Cell's envelope on purpose.
+ */
+export const OHT = {
+  /** Rail height above the floor: above the tool's own 2.0 m frame. */
+  railHeight: 2.06,
+  /** The rail runs along X, centred on the port's Z so a vehicle can stop over it. */
+  railFromX: -2.4,
+  railToX: 0.5,
+  railDepth: 0.18,
+  beamWidth: 0.06,
+  /** Vehicle body. */
+  bodyWidth: 0.44,
+  bodyDepth: 0.5,
+  bodyHeight: 0.16,
+  /** Where the vehicle parks when idle: the far end of the rail. */
+  parkX: -2.2,
+  /** Top of the FOUP when the hoist is fully up. */
+  carryUpY: 1.62,
+  /** Bottom of the FOUP's travel sits it on the port shelf. */
+  carryDownY: 0.9,
+} as const
+
 /** A 300 mm FOUP: envelope from SEMI E47.1, rounded to the millimetre. */
 export const FOUP = {
   width: 0.3,

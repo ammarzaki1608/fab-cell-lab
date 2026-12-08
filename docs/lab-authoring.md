@@ -37,7 +37,7 @@ Register it in `src/station/lab/index.ts` — `LABS` is in teaching order.
 
 | Step | Meaning |
 |---|---|
-| `set` | Drive an input Tag, then run one Scan so the Program sees it. |
+| `set` | Force an input Tag to a field value, then run one Scan so the Program sees it. Forced, not merely written: a Mechanism writes its own sensors every substep and would otherwise overwrite the step within a millisecond — a Case that says "the port door is open" has to *stay* open. |
 | `advance` | Advance Sim Time by a wall-clock amount, one Scan at a time. |
 | `check` + `equals` | Assert a value right now. |
 | `check` + `becomes` | Assert a Tag reaches a value within a window; fails with the Scan it gave up on. |
@@ -66,6 +66,7 @@ order that works:
 
 1. Prose: what must be true, in the operator's words.
 2. Cases: the smallest set of steps that would catch a Program that violates it.
+3. Signals a Program must see: a Mechanism steps every millisecond but a Program samples the Tag table once per 10 ms Scan. Anything a Case asserts on has to be held for at least one Scan, or no Program could ever observe it — hence the pulse stretch on `COMPT` in the E84 mechanism. Check `src/station/mechanisms/` before asserting on a signal that appears for an instant.
 3. Reference: the shortest Program that passes.
 4. The starting Program: the one the learner is most likely to write first,
    which must fail.

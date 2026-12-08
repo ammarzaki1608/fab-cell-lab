@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createStation } from './index'
-import { loadPortDoorCell } from './cells/loadPortDoor'
+import { efemCell } from './cells/efem'
 
 describe('Station: loading a Structured Text program', () => {
   it('accepts a BOOL assignment built from input and memory tags', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
 
     const result = station.load('DoorOpenCmd := OpenBtn AND NOT TransferActive;')
 
@@ -14,7 +14,7 @@ describe('Station: loading a Structured Text program', () => {
 
 describe('Station: Diagnostics', () => {
   it('reports an unknown Tag at the exact column it appears in', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
 
     const result = station.load('DoorOpenCmd := OpenBtn AND NotATag;')
 
@@ -25,7 +25,7 @@ describe('Station: Diagnostics', () => {
   })
 
   it('refuses to let a Program write an input Tag', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
 
     const result = station.load('OpenBtn := TRUE;')
 
@@ -35,7 +35,7 @@ describe('Station: Diagnostics', () => {
   })
 
   it('points at the missing semicolon', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
 
     const result = station.load('DoorOpenCmd := TRUE')
 
@@ -47,7 +47,7 @@ describe('Station: Diagnostics', () => {
 
 describe('Station: running a Scan', () => {
   it('reads inputs, executes the Program and publishes outputs', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := OpenBtn AND NOT TransferActive;').ok).toBe(true)
 
     station.setInput('OpenBtn', true)
@@ -61,7 +61,7 @@ describe('Station: running a Scan', () => {
   })
 
   it('steps exactly the number of Scans asked for and advances Sim Time with them', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := TRUE;').ok).toBe(true)
 
     station.step(3)
@@ -71,7 +71,7 @@ describe('Station: running a Scan', () => {
   })
 
   it('records which statement last wrote each Tag', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := TransferActive;').ok).toBe(true)
 
     station.setInput('OpenBtn', true)
@@ -84,7 +84,7 @@ describe('Station: running a Scan', () => {
 
 describe('Station: the load port door follows Sim Time', () => {
   it('moves part way and then arrives, and the sensors agree', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := OpenBtn;').ok).toBe(true)
     station.setInput('OpenBtn', true)
 
@@ -106,8 +106,8 @@ describe('Station: the load port door follows Sim Time', () => {
   })
 
   it('moves at the same Sim Time rate no matter how it is stepped', () => {
-    const one = createStation(loadPortDoorCell)
-    const other = createStation(loadPortDoorCell)
+    const one = createStation(efemCell)
+    const other = createStation(efemCell)
     expect(one.load('DoorOpenCmd := TRUE;').ok).toBe(true)
     expect(other.load('DoorOpenCmd := TRUE;').ok).toBe(true)
 
@@ -120,7 +120,7 @@ describe('Station: the load port door follows Sim Time', () => {
 
 describe('Station: forcing an input', () => {
   it('holds a forced input against the Mechanism until it is released', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := OpenBtn;').ok).toBe(true)
     station.advanceByMs(100)
     expect(station.read('DoorClosedSensor')).toBe(true)
@@ -136,15 +136,38 @@ describe('Station: forcing an input', () => {
     expect(station.forcedTags()).not.toContain('DoorClosedSensor')
   })
 
+  it('returns a released input to its field value, even if nothing drives it', () => {
+    // ES is written by no Mechanism, so before this rule an emergency stop that
+    // the operator forced and then released stayed latched TRUE for ever.
+    const station = createStation(efemCell)
+    expect(station.read('ES')).toBe(false)
+
+    station.force('ES', true)
+    station.advanceByMs(50)
+    expect(station.read('ES')).toBe(true)
+
+    station.release('ES')
+    expect(station.read('ES')).toBe(false)
+  })
+
+  it('remembers the field value across repeated forcing', () => {
+    const station = createStation(efemCell)
+    station.force('ES', true)
+    station.force('ES', false)
+    station.release('ES')
+    // Released back to the field, not to the last forced value.
+    expect(station.read('ES')).toBe(false)
+  })
+
   it('refuses to force an output Tag, which the Program owns', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(() => station.force('DoorOpenCmd', true)).toThrow(/output written by the Program/)
   })
 })
 
 describe('Station: Scan Snapshot history', () => {
   it('keeps a bounded history of the most recent 1000 Scans', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := TRUE;').ok).toBe(true)
 
     station.step(1500)
@@ -156,7 +179,7 @@ describe('Station: Scan Snapshot history', () => {
   })
 
   it('gives the values and the last writer at any Scan it still holds', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := OpenBtn;\nDoorOpenCmd := TransferActive;').ok).toBe(true)
     station.setInput('OpenBtn', true)
     station.step(5)
@@ -172,7 +195,7 @@ describe('Station: Scan Snapshot history', () => {
   })
 
   it('reports a Scan it no longer holds instead of inventing one', () => {
-    const station = createStation(loadPortDoorCell)
+    const station = createStation(efemCell)
     expect(station.load('DoorOpenCmd := TRUE;').ok).toBe(true)
     station.step(5)
 
@@ -186,7 +209,7 @@ describe('Station: determinism', () => {
 
   it('produces identical histories for two identical runs', () => {
     const run = () => {
-      const station = createStation(loadPortDoorCell)
+      const station = createStation(efemCell)
       station.load(program)
       station.setInput('OpenBtn', true)
       station.advanceByMs(250)
@@ -199,8 +222,8 @@ describe('Station: determinism', () => {
   })
 
   it('does not depend on how Sim Time is chunked', () => {
-    const one = createStation(loadPortDoorCell)
-    const many = createStation(loadPortDoorCell)
+    const one = createStation(efemCell)
+    const many = createStation(efemCell)
     one.load(program)
     many.load(program)
     one.setInput('OpenBtn', true)

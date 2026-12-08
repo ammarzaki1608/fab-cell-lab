@@ -1,4 +1,4 @@
-import { CELL, CELL_ENVELOPE, FLOOR, LOAD_PORT } from './dimensions'
+import { CELL, CELL_ENVELOPE, FLOOR, FOUP, LOAD_PORT, OHT } from './dimensions'
 import type { MaterialId } from './materials'
 
 export type Vec3 = readonly [number, number, number]
@@ -21,6 +21,11 @@ export interface Part {
   readonly text?: string
   /** Floor and grid: the room the Cell stands in, which is larger than the Cell. */
   readonly ground?: boolean
+  /**
+   * Fab infrastructure rather than part of the tool — the OHT rail reaches past
+   * the Cell's own envelope because that is where the vehicle comes from.
+   */
+  readonly ambient?: boolean
 }
 
 /**
@@ -44,6 +49,8 @@ export interface SceneLabel {
   readonly id: string
   readonly text: string
   readonly anchor: Vec3
+  /** Belongs to fab infrastructure, so it may sit outside the Cell's envelope. */
+  readonly ambient?: boolean
 }
 
 export interface CellScene {
@@ -54,7 +61,30 @@ export interface CellScene {
 export interface BuildOptions {
   /** 0 = shut, 1 = fully open. Comes straight from DoorPosition. */
   readonly doorOpen?: number
+  /** 0 = parked at the far end of the rail, 1 = stopped over the port. */
+  readonly vehiclePosition?: number
+  /** 0 = hoist up, 1 = hoist down at the port shelf. */
+  readonly hoistPosition?: number
+  /** The port's carrier sensor: a FOUP is standing on the shelf. */
+  readonly carrierOnPort?: boolean
+  /** A FOUP is hanging on the vehicle's hoist. */
+  readonly carrierOnVehicle?: boolean
 }
+
+/** Where the OHT is, in metres: the tag values mapped onto the rail. */
+export function ohtPlacement(options: BuildOptions): {
+  readonly vehicleX: number
+  readonly foupY: number
+  readonly hoistTravel: number
+} {
+  const vehicleP = clamp01(options.vehiclePosition ?? 0)
+  const hoistP = clamp01(options.hoistPosition ?? 0)
+  const vehicleX = OHT.parkX + vehicleP * -OHT.parkX
+  const foupY = OHT.carryUpY - hoistP * (OHT.carryUpY - OHT.carryDownY)
+  return { vehicleX, foupY, hoistTravel: hoistP }
+}
+
+const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value)
 
 /** Cheap triangle count: a box is 12, a plane 2, a cylinder 4 per side. */
 export function estimateTriangles(parts: readonly Part[]): number {
@@ -77,7 +107,7 @@ export function estimateTriangles(parts: readonly Part[]): number {
 
 /** A part must sit inside the room, not outside it. The floor is the room. */
 export function outsideEnvelope(part: Part): boolean {
-  if (part.ground) return false
+  if (part.ground || part.ambient) return false
   const [x, y, z] = part.position
   const half = (size: Vec3): Vec3 => [size[0] / 2, size[1] / 2, size[2] / 2]
   const extent =
@@ -96,6 +126,14 @@ export function outsideEnvelope(part: Part): boolean {
     z + extent[2] > CELL_ENVELOPE.maxZ
   )
 }
+
+/** A part that belongs to the fab rather than the tool, so it may leave the envelope. */
+const ambientBox = (
+  id: string,
+  material: MaterialId,
+  size: Vec3,
+  position: Vec3,
+): Part => ({ ...box(id, material, size, position), ambient: true })
 
 const box = (
   id: string,
@@ -121,7 +159,7 @@ const plane = (
  * positioned in JSX. That is what lets the dimensions be tested without a GPU —
  * and there is no GPU in the environment this was built in.
  */
-export function buildCell({ doorOpen = 0 }: BuildOptions = {}): CellScene {
+export function buildCellStatic(doorOpen = 0): CellScene {
   const { width, depth, height, profile } = CELL
   const halfWidth = width / 2 - profile / 2
   const halfDepth = depth / 2 - profile / 2
@@ -232,7 +270,7 @@ export function buildCell({ doorOpen = 0 }: BuildOptions = {}): CellScene {
     },
     box('beacon-base', 'basePlate', [0.06, 0.02, 0.06], [0.47, height - 0.07, 0.36]),
 
-    // Decals: printed, not modelled.
+      // Decals: printed, not modelled.
     plane('decal-port', 'decal', 0.24, 0.06, [0, 1.52, frontFace + 0.012], [0, 0, 0], 'none', 'LOAD PORT 1'),
     plane('decal-efem', 'decal', 0.2, 0.05, [halfWidth + 0.012, 1.42, 0.1], [0, Math.PI / 2, 0], 'none', 'EFEM'),
     plane('decal-warn', 'decal', 0.16, 0.05, [0, 0.36, frontFace + 0.012], [0, 0, 0], 'none', 'PINCH HAZARD'),
@@ -244,9 +282,83 @@ export function buildCell({ doorOpen = 0 }: BuildOptions = {}): CellScene {
     { id: 'label-position', text: 'DoorPosition', anchor: [0.34, LOAD_PORT.shelfHeight + 0.12, frontFace + 0.2] },
     { id: 'label-robot', text: 'RobotHome', anchor: [-halfWidth - 0.08, 1.55, -0.05] },
     { id: 'label-transfer', text: 'TransferActive', anchor: [-halfWidth - 0.08, 1.25, -0.05] },
+    { id: 'label-carrier', text: 'CarrierPresent', anchor: [0.32, LOAD_PORT.shelfHeight + 0.42, frontFace + 0.24] },
+    { id: 'label-handoff', text: 'COMPT', anchor: [-0.5, LOAD_PORT.shelfHeight + 0.5, frontFace + 0.26] },
   ]
 
   return { parts, labels }
+}
+
+/**
+ * The overhead vehicle, its rail, and whatever carrier is in the air.
+ *
+ * Separated from the static kit because this part of the scene is telemetry:
+ * its positions come straight from the Tag table, so it is rebuilt when a value
+ * changes rather than when the page loads.
+ */
+export function buildOht(options: BuildOptions = {}): CellScene {
+  const { carrierOnPort = false, carrierOnVehicle = false } = options
+  const depth = CELL.depth
+  const frontFace = depth / 2 - 0.02
+  const portZ = frontFace + 0.06
+  const railLength = OHT.railToX - OHT.railFromX
+  const railCentreX = (OHT.railToX + OHT.railFromX) / 2
+  const { vehicleX, foupY } = ohtPlacement(options)
+  const vehicleY = OHT.railHeight - OHT.bodyHeight / 2 - 0.08
+  const cableLength = vehicleY - OHT.bodyHeight / 2 - (foupY + FOUP.height) - 0.03
+
+  const parts: Part[] = [
+    // --- Overhead rail and vehicle -----------------------------------------
+    // Fab infrastructure: it reaches past the Cell's envelope because that is
+    // where the vehicle comes from.
+    ambientBox('oht-rail-left', 'frameProfile', [railLength, OHT.beamWidth, OHT.beamWidth], [railCentreX, OHT.railHeight, portZ + OHT.railDepth / 2]),
+    ambientBox('oht-rail-right', 'frameProfile', [railLength, OHT.beamWidth, OHT.beamWidth], [railCentreX, OHT.railHeight, portZ - OHT.railDepth / 2]),
+    ambientBox('oht-hanger-near', 'frameProfile', [0.05, 0.22, 0.05], [OHT.railToX - 0.15, OHT.railHeight + 0.14, portZ]),
+    ambientBox('oht-hanger-far', 'frameProfile', [0.05, 0.22, 0.05], [OHT.railFromX + 0.15, OHT.railHeight + 0.14, portZ]),
+
+    // The vehicle itself: body under the rail, bogies on top of it.
+    ambientBox('oht-body', 'panelPainted', [OHT.bodyWidth, OHT.bodyHeight, OHT.bodyDepth], [vehicleX, vehicleY, portZ]),
+    ambientBox('oht-bogie', 'basePlate', [0.3, 0.05, OHT.railDepth * 0.8], [vehicleX, OHT.railHeight + 0.055, portZ]),
+    ambientBox('oht-bumper', 'rubber', [OHT.bodyWidth, 0.03, 0.05], [vehicleX, vehicleY - OHT.bodyHeight / 2 - 0.015, portZ + OHT.bodyDepth / 2]),
+
+    // The hoist: a cable that shortens as the FOUP rises, and its gripper.
+    ...(cableLength > 0.005
+      ? [
+          ambientBox('oht-cable', 'trunking', [0.024, cableLength, 0.024], [vehicleX, vehicleY - OHT.bodyHeight / 2 - cableLength / 2, portZ]),
+        ]
+      : []),
+    ambientBox('oht-gripper', 'stainless', [0.2, 0.03, 0.22], [vehicleX, foupY + FOUP.height + 0.015, portZ]),
+  ]
+
+  if (carrierOnVehicle) {
+    // Hanging on the hoist: the same FOUP, at whatever height the hoist is at.
+    // Cargo travels with the vehicle, so it may sit over the rail, not the Cell.
+    parts.push(
+      { ...box('foup-on-vehicle', 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [vehicleX, foupY + FOUP.height / 2, portZ], 'cast'), ambient: true },
+      { ...box('foup-base-vehicle', 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [vehicleX, foupY + 0.02, portZ]), ambient: true },
+    )
+  }
+  if (carrierOnPort) {
+    // Set down: standing on the shelf, which is a fixed height, not the hoist's.
+    parts.push(
+      box('foup-on-port', 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [0, OHT.carryDownY + FOUP.height / 2, portZ], 'cast'),
+      box('foup-base-port', 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [0, OHT.carryDownY + 0.02, portZ]),
+    )
+  }
+
+  const labels: SceneLabel[] = [
+    // The vehicle parks outside the Cell, so its label does too.
+    { id: 'label-oht', text: 'VehiclePosition', anchor: [vehicleX, OHT.railHeight + 0.34, portZ], ambient: true },
+  ]
+
+  return { parts, labels }
+}
+
+/** The whole scene: the tool, then the fab around it. */
+export function buildCell(options: BuildOptions = {}): CellScene {
+  const base = buildCellStatic(options.doorOpen ?? 0)
+  const oht = buildOht(options)
+  return { parts: [...base.parts, ...oht.parts], labels: [...base.labels, ...oht.labels] }
 }
 
 /** Tile lines on the floor, drawn as thin planes rather than a texture. */

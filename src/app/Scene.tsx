@@ -7,7 +7,7 @@ import { findPreset, type CameraPreset } from './scene/cameras'
 import { createRig, poseOf } from './scene/cameraRig'
 import { LOAD_PORT } from './scene/dimensions'
 import { MATERIALS, type MaterialDef } from './scene/materials'
-import { buildCell, floorGrid, splitMoving, type Part, type SceneLabel } from './scene/parts'
+import { buildCellStatic, buildOht, floorGrid, splitMoving, type Part, type SceneLabel } from './scene/parts'
 import { createFollower } from './scene/smoothing'
 
 /** Prints text into a texture, so a decal costs 2 triangles instead of a font. */
@@ -74,8 +74,8 @@ function PartMesh({ part }: { part: Part }) {
  * The Cell. Everything static is built once; the door is a child group that the
  * render loop translates, so a moving Mechanism creates no React work at all.
  */
-function CellBody({ doorOpen }: { doorOpen: number }) {
-  const { fixed, moving } = useMemo(() => splitMoving(buildCell().parts), [])
+function CellBody({ doorOpen, oht }: { doorOpen: number; oht: { parts: readonly Part[] } }) {
+  const { fixed, moving } = useMemo(() => splitMoving(buildCellStatic(doorOpen).parts), [])
   const grid = useMemo(() => floorGrid(), [])
   const door = useRef<Group>(null)
   const follower = useRef(createFollower(0, 40))
@@ -105,6 +105,9 @@ function CellBody({ doorOpen }: { doorOpen: number }) {
           <PartMesh key={part.id} part={part} />
         ))}
       </group>
+      {oht.parts.map((part) => (
+        <PartMesh key={part.id} part={part} />
+      ))}
     </group>
   )
 }
@@ -208,17 +211,36 @@ function Studio() {
   )
 }
 
+/** Where the OHT is, straight from the Tag table — not an animation. */
+export interface OhtState {
+  readonly vehiclePosition: number
+  readonly hoistPosition: number
+  readonly carrierOnPort: boolean
+  readonly carrierOnVehicle: boolean
+}
+
 export interface SceneProps {
   doorOpen: number
+  oht?: OhtState
   presetId: CameraPreset['id']
   /** Bumped whenever the user asks for a view, so repeats re-frame. */
   takeBack?: number
   showLabels: boolean
 }
 
-export function Scene({ doorOpen, presetId, takeBack = 0, showLabels }: SceneProps) {
+export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: SceneProps) {
   const preset = useMemo(() => findPreset(presetId), [presetId])
-  const labels = useMemo(() => buildCell().labels, [])
+  const still: OhtState = oht ?? { vehiclePosition: 0, hoistPosition: 0, carrierOnPort: false, carrierOnVehicle: false }
+  const { vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle } = still
+  const base = useMemo(() => buildCellStatic().labels, [])
+  // Only the vehicle moves, so only its parts are rebuilt when telemetry changes.
+  const moving = useMemo(() => buildOht({ vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle }), [
+    vehiclePosition,
+    hoistPosition,
+    carrierOnPort,
+    carrierOnVehicle,
+  ])
+  const labels = useMemo(() => [...base, ...moving.labels], [base, moving])
 
   return (
     <Canvas
@@ -235,7 +257,7 @@ export function Scene({ doorOpen, presetId, takeBack = 0, showLabels }: ScenePro
       <color attach="background" args={['#10141a']} />
       <fog attach="fog" args={['#10141a', 6, 14]} />
       <Studio />
-      <CellBody doorOpen={doorOpen} />
+      <CellBody doorOpen={doorOpen} oht={moving} />
       <TagLabels labels={labels} visible={showLabels} />
       <CameraRig preset={preset} takeBack={takeBack} />
     </Canvas>

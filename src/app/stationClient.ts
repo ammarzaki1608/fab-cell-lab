@@ -1,4 +1,4 @@
-import { createStation, LABS } from '../station'
+import { createStation, efemCell } from '../station'
 import type { ClientMessage, WorkerMessage } from './protocol'
 import { createSession } from './session'
 
@@ -51,7 +51,7 @@ export function createStationClient(
       worker = null
     }
 
-    const session = createSession(createStation(LABS[0]!.cell))
+    const session = createSession(createStation(efemCell))
     let last = Date.now()
     const timer = setInterval(() => {
       const now = Date.now()

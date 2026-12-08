@@ -12,6 +12,6 @@ export type {
   TagType,
   TagValue,
 } from './types'
-export { loadPortDoorCell } from './cells/loadPortDoor'
-export { LABS, findLab, lab1, gradeLab, failingSteps } from './lab'
+export { efemCell } from './cells/efem'
+export { LABS, findLab, lab1, lab2, gradeLab, failingSteps } from './lab'
 export type { Expectation, Lab, LabCase, LabCaseResult, LabFailure, LabGrade, LabStep } from './lab'

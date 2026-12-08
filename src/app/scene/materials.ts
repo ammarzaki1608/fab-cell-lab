@@ -37,6 +37,10 @@ export const MATERIALS = {
   beacon: { color: '#f0a020', metalness: 0.1, roughness: 0.4, emissive: '#ff9d00', emissiveIntensity: 0.9 },
   /** Equipment base kick plate, darker than the panels. */
   basePlate: { color: '#3a4048', metalness: 0.5, roughness: 0.55 },
+  /** FOUP shell: moulded carbon-loaded plastic, matte and translucent-looking. */
+  foupShell: { color: '#dfe3e6', metalness: 0.05, roughness: 0.22 },
+  /** FOUP base plate and the port door on its front. */
+  foupBase: { color: '#8f959c', metalness: 0.2, roughness: 0.5 },
 } as const satisfies Record<string, MaterialDef>
 
 export type MaterialId = keyof typeof MATERIALS

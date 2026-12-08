@@ -8,11 +8,13 @@ Live: https://ammarzaki1608.github.io/fab-cell-lab/
 
 ## What exists today
 
+**Lab 2: E84 handoff with the OHT.** An overhead vehicle rides a rail, stops over the load port and lowers a 300 mm FOUP on its hoist. You write the passive side of a simplified SEMI E84 handshake — `L_REQ`, `U_REQ`, `READY`, `HO_AVBL` — against a vehicle that plays the active side and will not move a carrier on your say-so. Six Test Cases: the normal load, the request that must drop on `COMPT`, a missing permissive, the unload, the door that must stay shut, and an emergency stop mid-handoff. How the handshake works, and what this subset is *not*: `docs/e84-subset.md`.
+
 **Lab 1: EFEM door interlock.** Write Structured Text against a real Tag Table, run it on Sim Time with Scan history and forcing, then press **Run Autograder**: seven Test Cases each report pass or fail, and a failure names the Scan, the Tag, the expected and the actual value — with a Replay at 0.25× in the 3D Cell.
 
 ![Front and side elevation of the Cell, generated from the same geometry data the renderer uses](docs/cell-drawing.svg)
 
-The engine behind it: typed Structured Text (BOOL/INT/DINT/REAL/TIME, arrays, IF/CASE/FOR/WHILE, inline Diagnostics), the nine standard function blocks with true instance semantics, deterministic Sim Time in a Web Worker, and Mechanisms that move on Motion Profiles.
+The engine behind it: the E84 active side as a scripted Mechanism with an S-curve rail move and a 1 ms-substep hoist; typed Structured Text (BOOL/INT/DINT/REAL/TIME, arrays, IF/CASE/FOR/WHILE, inline Diagnostics), the nine standard function blocks with true instance semantics, deterministic Sim Time in a Web Worker, and Mechanisms that move on Motion Profiles.
 
 ## The Cell
 

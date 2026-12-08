@@ -107,8 +107,20 @@ Overhead Hoist Transport: the vehicle on the overhead rail that delivers and rem
 _Avoid_: AMHS (that is the whole transport system), crane, shuttle
 
 **E84 Handoff**:
-The parallel I/O handshake (simplified subset of SEMI E84) between the **OHT** and a **Load Port** that decides when a **FOUP** may be set down or picked up.
+The parallel I/O handshake (simplified subset of SEMI E84) between the **OHT** and a **Load Port** that decides when a **FOUP** may be set down or picked up. See `docs/e84-subset.md`.
 _Avoid_: handshake (alone), transfer protocol
+
+**Active side**:
+The side of an **E84 Handoff** with the mechanism that moves — here the **OHT**. Scripted by the Cell, so the learner always faces the same behaviour.
+_Avoid_: master, initiator
+
+**Passive side**:
+The side of an **E84 Handoff** that presents a place for the carrier — here the **Load Port**. This is the side the learner writes.
+_Avoid_: slave, responder
+
+**Request** (in a handshake):
+What the passive side *wants* (`L_REQ`, `U_REQ`). Distinct from what it is *able* to do (`READY`, `HO_AVBL`): a port whose door is open still needs a **FOUP** delivered, it just cannot take one yet.
+_Avoid_: demand, call
 
 **Slit Valve**:
 The gate between the **EFEM**-side transfer area and the **Process Chamber**.

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createStation, loadPortDoorCell } from '../station'
+import { createStation, efemCell } from '../station'
 import { createSession } from './session'
 
-const start = () => createSession(createStation(loadPortDoorCell))
+const start = () => createSession(createStation(efemCell))
 
 describe('Station session: the protocol the UI talks to', () => {
   it('reports Diagnostics when the Program will not load', () => {

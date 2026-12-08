@@ -68,7 +68,11 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
 
     switch (step.kind) {
       case 'set': {
-        station.setInput(step.tag, step.value)
+        // A Case describes the FIELD, not the Program. A field condition is
+        // forced, because a Mechanism writes its own sensors every substep and
+        // would otherwise overwrite the step within a millisecond — a Case that
+        // says "the port door is open" must actually stay open.
+        station.force(step.tag, step.value)
         // One Scan latches the new field signal, exactly as on real hardware.
         advanceScans(1)
         continue

@@ -1,9 +1,10 @@
-import { createStation, LABS } from '../station'
+import { createStation, efemCell } from '../station'
 import type { ClientMessage, WorkerMessage } from './protocol'
 import { createSession } from './session'
 
-// One Cell config for the whole app: the Worker takes it from the Lab registry.
-const session = createSession(createStation(LABS[0]!.cell))
+// One Cell for the whole app. The Labs are different lessons about the same
+// machine, so a Lab switch does not rebuild the Station.
+const session = createSession(createStation(efemCell))
 
 const post = (message: WorkerMessage) => self.postMessage(message)
 

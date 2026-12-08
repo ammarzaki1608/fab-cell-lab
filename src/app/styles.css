@@ -24,6 +24,29 @@ h1 { font-size: 17px; margin: 0; letter-spacing: 0.2px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b949e; margin: 0 0 8px; }
 .tagline { margin: 2px 0 0; font-size: 12px; color: #8b949e; }
 
+/* Lab picker: a board order, not a menu — the number is part of the name. */
+.labpick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8b949e;
+}
+.labpick select {
+  flex: 1;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid #30363d;
+  background: #161b22;
+  color: #e6edf3;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .editor-shell {
   position: relative; flex: 1 1 auto; min-height: 220px; overflow: hidden;
   border: 1px solid #30363d; border-radius: 6px; background: #0b1017;

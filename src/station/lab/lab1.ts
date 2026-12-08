@@ -1,4 +1,4 @@
-import { loadPortDoorCell } from '../cells/loadPortDoor'
+import { efemCell } from '../cells/efem'
 import type { Lab } from './types'
 
 const STARTING = `// Lab 1 — EFEM door interlock
@@ -22,8 +22,8 @@ export const lab1: Lab = {
     'Two permissives arrive from the EFEM as input Tags: RobotHome and TransferActive. If either one drops while the door is open, the door must close by itself — even if the operator is still holding OPEN.',
     'The door is a pneumatic cylinder: DoorOpenCmd TRUE drives it open over about 800 ms, and DoorOpenSensor comes on when it arrives. DoorClosedSensor is on while it is shut.',
   ],
-  allowedTags: loadPortDoorCell.tags.map((tag) => tag.name),
-  cell: loadPortDoorCell,
+  allowedTags: efemCell.tags.map((tag) => tag.name),
+  cell: efemCell,
   starting: STARTING,
   reference: REFERENCE,
   cases: [

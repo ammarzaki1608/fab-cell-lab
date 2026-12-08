@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { CAMERA_PRESETS, findPreset, orbitDistance, standoff } from './cameras'
 import { createRig, poseOf } from './cameraRig'
-import { CELL, CELL_ENVELOPE, FOUP, LOAD_PORT } from './dimensions'
+import { CELL, CELL_ENVELOPE, FOUP, LOAD_PORT, OHT } from './dimensions'
 import { materialIds, MATERIALS, type MaterialDef } from './materials'
-import { buildCell, estimateTriangles, floorGrid, MOVING_PART_IDS, outsideEnvelope, splitMoving, type Part } from './parts'
+import { buildCell, estimateTriangles, floorGrid, MOVING_PART_IDS, ohtPlacement, outsideEnvelope, splitMoving, type Part } from './parts'
 import { createFollower, smoothTowards } from './smoothing'
 
 describe('Dimensions are real-world, not eyeballed', () => {
@@ -94,8 +94,13 @@ describe('The kit: geometry as data', () => {
       'DoorPosition',
       'RobotHome',
       'TransferActive',
+      'CarrierPresent',
+      'COMPT',
+      // The vehicle's own label comes last: fab infrastructure, not the tool.
+      'VehiclePosition',
     ])
     for (const label of labels) {
+      if (label.ambient) continue
       const [x, y, z] = label.anchor
       expect(x).toBeGreaterThanOrEqual(CELL_ENVELOPE.minX)
       expect(x).toBeLessThanOrEqual(CELL_ENVELOPE.maxX)
@@ -189,6 +194,81 @@ describe('Camera presets', () => {
     // side panel: it was too close for the wide end of its subject.
     for (const preset of CAMERA_PRESETS) {
       expect(standoff(preset), `${preset.id} is a close-up`).toBeGreaterThanOrEqual(1.4)
+    }
+  })
+
+  it('parks the vehicle at the far end and stops it over the port at position 1', () => {
+    const parked = ohtPlacement({ vehiclePosition: 0 })
+    expect(parked.vehicleX).toBe(OHT.parkX)
+    const overPort = ohtPlacement({ vehiclePosition: 1 })
+    // Over the port means over the carrier's shelf: x = 0, where the shelf is.
+    expect(overPort.vehicleX).toBe(0)
+    // Halfway is halfway, and it never overshoots a tag value that has been
+    // clamped by the Spatial view.
+    expect(ohtPlacement({ vehiclePosition: 0.5 }).vehicleX).toBe((OHT.parkX + 0) / 2)
+    expect(ohtPlacement({ vehiclePosition: 2 }).vehicleX).toBe(0)
+    expect(ohtPlacement({ vehiclePosition: -1 }).vehicleX).toBe(OHT.parkX)
+  })
+
+  it('sets the FOUP down exactly on the shelf, not near it', () => {
+    // The whole point of the model: at hoist 1 the carrier stands on the port
+    // shelf. A metre out here is a carrier dropped on the floor.
+    const down = buildCell({ hoistPosition: 1, carrierOnVehicle: true })
+    const foup = down.parts.find((part) => part.id === 'foup-on-vehicle')!
+    const bottom = foup.position[1] - FOUP.height / 2
+    expect(bottom).toBeCloseTo(LOAD_PORT.shelfHeight, 6)
+    // And fully up it is clear of the shelf by a safe margin.
+    const up = buildCell({ hoistPosition: 0, carrierOnVehicle: true })
+    const raised = up.parts.find((part) => part.id === 'foup-on-vehicle')!
+    expect(raised.position[1] - FOUP.height / 2).toBeGreaterThan(LOAD_PORT.shelfHeight + 0.4)
+  })
+
+  it('shows a carrier only where one actually is', () => {
+    const empty = buildCell()
+    expect(empty.parts.some((part) => part.id.startsWith('foup-'))).toBe(false)
+
+    const onPort = buildCell({ carrierOnPort: true })
+    expect(onPort.parts.some((part) => part.id === 'foup-on-port')).toBe(true)
+    expect(onPort.parts.some((part) => part.id === 'foup-on-vehicle')).toBe(false)
+
+    const onVehicle = buildCell({ carrierOnVehicle: true })
+    expect(onVehicle.parts.some((part) => part.id === 'foup-on-vehicle')).toBe(true)
+    expect(onVehicle.parts.some((part) => part.id === 'foup-on-port')).toBe(false)
+
+    // A handoff can have both: one on the port, one still on the hoist.
+    const both = buildCell({ carrierOnPort: true, carrierOnVehicle: true })
+    expect(both.parts.filter((part) => part.id.startsWith('foup-on-')).length).toBe(2)
+  })
+
+  it('lets the fab infrastructure past the Cell envelope but not below the floor', () => {
+    const { parts } = buildCell({ vehiclePosition: 0.5, hoistPosition: 0.4, carrierOnVehicle: true })
+    const ambient = parts.filter((part) => part.ambient)
+    expect(ambient.map((part) => part.id)).toEqual(
+      expect.arrayContaining(['oht-rail-left', 'oht-body', 'oht-cable', 'oht-gripper']),
+    )
+    for (const part of ambient) {
+      expect(part.position[1]).toBeGreaterThan(0)
+      expect(part.position[1]).toBeLessThan(CELL_ENVELOPE.maxY + 0.5)
+    }
+    // Everything that is part of the tool still fits inside it.
+    for (const part of parts) {
+      if (part.ambient) continue
+      expect(outsideEnvelope(part), part.id).toBe(false)
+    }
+  })
+
+  it('keeps the whole kit inside a triangle budget a phone can draw', () => {
+    const scene = buildCell({ doorOpen: 1, vehiclePosition: 1, hoistPosition: 1, carrierOnPort: true, carrierOnVehicle: true })
+    expect(estimateTriangles(scene.parts)).toBeLessThan(3000)
+  })
+
+  it('keeps fab-infrastructure labels over the rail, not floating in space', () => {
+    for (const vehiclePosition of [0, 0.5, 1]) {
+      const { labels } = buildCell({ vehiclePosition })
+      const label = labels.find((candidate) => candidate.id === 'label-oht')!
+      expect(label.ambient).toBe(true)
+      expect(label.anchor[0]).toBeGreaterThanOrEqual(OHT.railFromX)
+      expect(label.anchor[0]).toBeLessThanOrEqual(OHT.railToX)
     }
   })
 

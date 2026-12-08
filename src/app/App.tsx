@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { compileProgram, lab1, type Diagnostic, type LabCase } from '../station'
+import { compileProgram, findLab, LABS, lab1, type Diagnostic, type Lab, type LabCase } from '../station'
 import { Editor } from './Editor'
 import { LabPanel } from './LabPanel'
 import { browserStore, loadProgress, saveProgress } from './progress'
@@ -8,23 +8,30 @@ import { CAMERA_PRESETS, type CameraPreset } from './scene/cameras'
 import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
 
-const LAB = lab1
-const CELL = LAB.cell
 const STORE = browserStore()
+const LAB_KEY = 'fab-cell-lab:selected-lab'
+
 // What each Tag holds before the first Scan: a Cell may declare a start state,
 // and the panel must show that state rather than assuming FALSE.
-const INITIAL_VALUES: Record<string, boolean | number | readonly number[]> = Object.fromEntries(
-  CELL.tags.map((tag) => [
-    tag.name,
-    tag.arrayLength !== undefined
-      ? new Array<number>(tag.arrayLength).fill(0)
-      : (tag.initial ?? (tag.type === 'BOOL' ? false : 0)),
-  ]),
-)
+const initialValuesFor = (lab: Lab): Record<string, boolean | number | readonly number[]> =>
+  Object.fromEntries(
+    lab.cell.tags.map((tag) => [
+      tag.name,
+      tag.arrayLength !== undefined
+        ? new Array<number>(tag.arrayLength).fill(0)
+        : (tag.initial ?? (tag.type === 'BOOL' ? false : 0)),
+    ]),
+  )
+
+const restoredLab = (): Lab => findLab(STORE.get(LAB_KEY) ?? '') ?? lab1
 
 export default function App() {
   const station = useStation()
-  const [restored] = useState(() => loadProgress(STORE, LAB))
+  const [labId, setLabId] = useState(() => restoredLab().id)
+  const LAB = findLab(labId) ?? lab1
+  const CELL = LAB.cell
+  const INITIAL_VALUES = useMemo(() => initialValuesFor(LAB), [LAB])
+  const [restored] = useState(() => loadProgress(STORE, restoredLab()))
   const [preset, setPreset] = useState<CameraPreset['id']>('operator')
   const [showLabels, setShowLabels] = useState(true)
   const [takeBack, setTakeBack] = useState(0)
@@ -37,6 +44,19 @@ export default function App() {
   }
   const [source, setSource] = useState(restored.source)
   const [passedIds, setPassedIds] = useState<readonly string[]>(restored.passed)
+
+  // Switching Lab switches Programs too: progress is per Lab, and a Program
+  // written for the door interlock has no business being graded as a handoff.
+  const chooseLab = (id: string) => {
+    const next = findLab(id)
+    if (!next || next.id === labId) return
+    const saved = loadProgress(STORE, next)
+    setLabId(next.id)
+    setSource(saved.source)
+    setPassedIds(saved.passed)
+    STORE.set(LAB_KEY, next.id)
+    loadProgram(next)
+  }
   const [scrubTo, setScrubTo] = useState<number | null>(null)
   const [liveDiagnostics, setLiveDiagnostics] = useState<readonly Diagnostic[]>([])
 
@@ -49,6 +69,12 @@ export default function App() {
 
   // A replay runs the Program in the editor, which the learner may not have
   // loaded yet: grading is headless and does not touch the visible Station.
+  /** A Program belongs to a Cell: load it so the Station validates against the new Tags. */
+  const loadProgram = (lab: Lab) => {
+    const saved = loadProgress(STORE, lab)
+    station.load(saved.source)
+  }
+
   const replayCase = (testCase: LabCase) => {
     station.load(source)
     station.startReplay(testCase.title, testCase.steps)
@@ -67,6 +93,13 @@ export default function App() {
   const shown = station.inspected ?? station.snapshot
   const values = { ...INITIAL_VALUES, ...shown.values }
   const doorOpen = typeof values.DoorPosition === 'number' ? values.DoorPosition : 0
+  const numberAt = (name: string): number => (typeof values[name] === 'number' ? (values[name] as number) : 0)
+  const oht = {
+    vehiclePosition: numberAt('VehiclePosition'),
+    hoistPosition: numberAt('HoistPosition'),
+    carrierOnPort: values.CarrierPresent === true,
+    carrierOnVehicle: values.CS_0 === true,
+  }
   const viewing = station.inspected !== null
 
   const forcedSet = useMemo(() => new Set(station.forced), [station.forced])
@@ -107,6 +140,16 @@ export default function App() {
       <section className="pane pane--left">
         <header>
           <h1>Fab Cell Lab</h1>
+          <label className="labpick">
+            Lab
+            <select value={LAB.id} onChange={(event) => chooseLab(event.target.value)}>
+              {LABS.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.number} · {candidate.title}
+                </option>
+              ))}
+            </select>
+          </label>
           <p className="tagline">
             Lab {LAB.number} · {LAB.title}
           </p>
@@ -163,7 +206,7 @@ export default function App() {
 
       <section className="pane pane--scene">
         <SceneBoundary>
-          <Scene doorOpen={doorOpen} presetId={preset} takeBack={takeBack} showLabels={showLabels} />
+          <Scene doorOpen={doorOpen} oht={oht} presetId={preset} takeBack={takeBack} showLabels={showLabels} />
         </SceneBoundary>
         <div className="views">
           {CAMERA_PRESETS.map((candidate, index) => (

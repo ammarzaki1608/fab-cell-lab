@@ -4,11 +4,11 @@
 
 **Blocked by:** 04 (Standard function blocks with instance semantics), 05 (Autograder and Lab 1), 06 (Realism pass)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] OHT vehicle, rail and hoist Mechanisms with Motion Profiles; FOUP set down and picked up visibly
-- [ ] Load Port placement and carrier-present sensors as input Tags
-- [ ] Simplified E84 signals: active VALID, CS_0, TR_REQ, BUSY, COMPT; passive L_REQ, U_REQ, READY, HO_AVBL, ES
-- [ ] OHT side is scripted by the Cell; the learner writes the passive (Load Port) side
-- [ ] Lab 2 Test Cases cover a normal load, a normal unload, a handoff timeout, and ES (emergency stop) dropping mid-handoff
-- [ ] Briefing states it is a teaching subset of SEMI E84, not compliant
+- [x] OHT vehicle, rail and hoist Mechanisms with Motion Profiles; FOUP set down and picked up visibly
+- [x] Load Port placement and carrier-present sensors as input Tags
+- [x] Simplified E84 signals: active VALID, CS_0, TR_REQ, BUSY, COMPT; passive L_REQ, U_REQ, READY, HO_AVBL, ES
+- [x] OHT side is scripted by the Cell; the learner writes the passive (Load Port) side
+- [x] Lab 2 Test Cases cover a normal load, a normal unload, a handoff timeout, and ES (emergency stop) dropping mid-handoff
+- [x] Briefing states it is a teaching subset of SEMI E84, not compliant

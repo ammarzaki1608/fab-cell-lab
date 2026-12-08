@@ -15,7 +15,8 @@ function startValue(decl: TagDecl): TagValue {
 
 export class TagTable {
   private readonly entries = new Map<string, TagEntry>()
-  private readonly forced = new Map<string, TagValue>()
+  /** Forced value, plus the field value it replaced, so release can restore it. */
+  private readonly forced = new Map<string, { value: TagValue; field: TagValue }>()
 
   constructor(decls: readonly TagDecl[]) {
     for (const decl of decls) {
@@ -76,12 +77,20 @@ export class TagTable {
 
   force(name: string, value: TagValue): void {
     const entry = this.entry(name)
-    this.forced.set(keyOf(name), value)
+    const existing = this.forced.get(keyOf(name))
+    // Forcing again keeps the original field value: unforcing must return the
+    // signal to its field, not to the last thing the operator typed.
+    this.forced.set(keyOf(name), { value, field: existing ? existing.field : entry.value })
     entry.value = value
   }
 
   release(name: string): void {
+    const entry = this.entry(name)
+    const existing = this.forced.get(keyOf(name))
     this.forced.delete(keyOf(name))
+    // A released input goes back to its field value. Leaving the forced value
+    // behind would make an emergency stop that nothing re-drives stay latched.
+    if (existing) entry.value = existing.field
   }
 
   forcedTags(): string[] {

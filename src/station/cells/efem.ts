@@ -1,0 +1,52 @@
+import type { CellConfig } from '../types'
+
+/**
+ * The EFEM load port and the OHT that serves it — one Cell, shared by every Lab.
+ *
+ * Real equipment is one machine: the same port that interlocks its door is the
+ * one an overhead vehicle hands a carrier to. Splitting them into two Cells
+ * would make each Lab tidier and the model a lie, so the handoff signals exist
+ * in every Lab and simply stay quiet where a Program does not ask for a
+ * carrier.
+ */
+export const efemCell: CellConfig = {
+  name: 'EFEM load port',
+  scanPeriodMs: 10,
+  substepMs: 1,
+  tags: [
+    // --- Door interlock (Lab 1) -------------------------------------------
+    { name: 'OpenBtn', type: 'BOOL', direction: 'input' },
+    // Driven by the EFEM's robot in a later ticket; a PLC only sees the input.
+    { name: 'RobotHome', type: 'BOOL', direction: 'input', initial: true },
+    { name: 'TransferActive', type: 'BOOL', direction: 'input' },
+    { name: 'DoorOpenCmd', type: 'BOOL', direction: 'output' },
+    { name: 'DoorPosition', type: 'REAL', direction: 'input' },
+    { name: 'DoorOpenSensor', type: 'BOOL', direction: 'input' },
+    { name: 'DoorClosedSensor', type: 'BOOL', direction: 'input', initial: true },
+
+    // --- E84 handoff, active side (driven by the Cell) ---------------------
+    { name: 'VALID', type: 'BOOL', direction: 'input' },
+    { name: 'CS_0', type: 'BOOL', direction: 'input' },
+    { name: 'TR_REQ', type: 'BOOL', direction: 'input' },
+    { name: 'BUSY', type: 'BOOL', direction: 'input' },
+    { name: 'COMPT', type: 'BOOL', direction: 'input' },
+    { name: 'ES', type: 'BOOL', direction: 'input' },
+    { name: 'CarrierPresent', type: 'BOOL', direction: 'input' },
+    { name: 'VehiclePosition', type: 'REAL', direction: 'input', initial: 0 },
+    { name: 'HoistPosition', type: 'REAL', direction: 'input', initial: 0 },
+    { name: 'HoistDownSensor', type: 'BOOL', direction: 'input' },
+    { name: 'HoistUpSensor', type: 'BOOL', direction: 'input', initial: true },
+    { name: 'OhtPhase', type: 'INT', direction: 'input' },
+    { name: 'HandoffTimeout', type: 'BOOL', direction: 'input' },
+
+    // --- E84 handoff, passive side (the learner's Program) ----------------
+    { name: 'L_REQ', type: 'BOOL', direction: 'output' },
+    { name: 'U_REQ', type: 'BOOL', direction: 'output' },
+    { name: 'READY', type: 'BOOL', direction: 'output' },
+    { name: 'HO_AVBL', type: 'BOOL', direction: 'output' },
+  ],
+  mechanisms: [
+    { kind: 'pneumaticDoor', id: 'loadPortDoor', travelMs: 800 },
+    { kind: 'ohtHandoff', id: 'oht', travelMs: 2500, hoistMs: 900, handoffTimeoutMs: 4000 },
+  ],
+}
