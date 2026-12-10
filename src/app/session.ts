@@ -111,6 +111,17 @@ export function createSession(station: Station): Session {
         if (expect.kind === 'equals') {
           if (!same(actual, expect.value)) state.stuck = true
           else state.index += 1
+        } else if (expect.kind === 'neverWhile') {
+          // An invariant is watched like a window, but judged on every Scan: the
+          // moment the guarded Tag comes up inside it, the replay has its answer.
+          const guarded = same(station.read(expect.whileTag), expect.whileValue)
+          if (guarded && same(actual, expect.value)) {
+            state.stuck = true
+            running = false
+            return
+          }
+          if (state.waitMs <= 0) state.index += 1
+          else return
         } else if (expect.kind === 'becomes') {
           if (same(actual, expect.value)) state.index += 1
           else if (state.waitMs <= 0) state.stuck = true

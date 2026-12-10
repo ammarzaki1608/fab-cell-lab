@@ -33,6 +33,49 @@ const tinyLab = (steps: Lab['cases'][number]['steps'], reference: string, starti
 
 const GOOD = 'Cmd := Btn AND Guard;'
 
+describe('Autograder: invariants', () => {
+  // "X must never happen while Y" is the shape of almost every interlock, and it
+  // is the only shape that can catch a Program which does the right things in
+  // the wrong order — an instant check sees each step succeed on its own.
+  const steps: Lab['cases'][number]['steps'] = [
+    { kind: 'set', tag: 'Guard', value: false },
+    { kind: 'check', label: 'the lamp never comes on behind an open guard', expect: { kind: 'neverWhile', tag: 'Lamp', value: true, whileTag: 'Guard', whileValue: false, forMs: 300 } },
+  ]
+
+  it('passes when the guarded Tag never comes up inside the window', () => {
+    const grade = gradeLab(tinyLab(steps, 'Cmd := Btn AND Guard;\nLamp := Btn AND Guard;', ''), 'Cmd := Btn AND Guard;\nLamp := Btn AND Guard;')
+    expect(grade.passed).toBe(true)
+  })
+
+  it('fails a Program that is right for an instant and wrong inside the window', () => {
+    // The lamp blinks for exactly one Scan while the guard is open. Every
+    // instant check in the Lab would still pass, and so would a Replay that
+    // jumped to the verdict — this is the pulse `stays` was invented for.
+    const flicker = 'Count := Count + 1;\nLamp := Count <= 1 AND NOT Guard;'
+    const grade = gradeLab(tinyLab(steps, 'Lamp := FALSE;', flicker), flicker)
+    expect(grade.passed).toBe(false)
+    const failure = grade.firstFailure!
+    expect(failure.tag).toBe('Lamp')
+    expect(failure.expected).toBe('never TRUE while Guard is FALSE')
+    expect(failure.actual).toBe('TRUE')
+    expect(failure.message).toContain('Scan')
+  })
+
+  it('ignores a violation outside the guarded state', () => {
+    // Lamp TRUE with the guard closed is allowed: the invariant is conditional,
+    // and a checker that forgets the condition fails every correct Program.
+    const grade = gradeLab(
+      tinyLab(
+        [{ kind: 'set', tag: 'Guard', value: true }, { kind: 'check', label: 'allowed', expect: { kind: 'neverWhile', tag: 'Lamp', value: true, whileTag: 'Guard', whileValue: false, forMs: 200 } }],
+        'Lamp := TRUE;',
+        '',
+      ),
+      'Lamp := TRUE;',
+    )
+    expect(grade.passed).toBe(true)
+  })
+})
+
 describe('Autograder: pass and fail', () => {
   it('passes a Program that meets the Case', () => {
     const lab = tinyLab(

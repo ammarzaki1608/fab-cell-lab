@@ -472,3 +472,82 @@ describe('Camera rig: it eases to a preset, then lets go', () => {
     expect(preset.position).toEqual([1.25, 1.62, 2.05])
   })
 })
+
+describe('The load port sequence: dock and clamp as data', () => {
+  const byId = (parts: readonly Part[], id: string): Part => {
+    const found = parts.find((part) => part.id === id)
+    if (!found) throw new Error(`no part '${id}'`)
+    return found
+  }
+
+  it('carries the carrier into the tool when the dock extends, stroke and all', () => {
+    const out = buildCell({ carrierOnPort: true, dockPosition: 0 })
+    const docked = buildCell({ carrierOnPort: true, dockPosition: 1 })
+    const shelfOut = byId(out.parts, 'port-shelf')
+    const shelfIn = byId(docked.parts, 'port-shelf')
+    const foupOut = byId(out.parts, 'foup-on-port')
+    const foupIn = byId(docked.parts, 'foup-on-port')
+
+    // The stroke goes into the tool, which is -Z from the operator.
+    expect(shelfOut.position[2] - shelfIn.position[2]).toBeCloseTo(LOAD_PORT.dockTravel, 6)
+    // The carrier rides the plate: same shift, same height. A FOUP that slid
+    // into the wall while the shelf stayed put would be the visible bug.
+    expect(foupOut.position[2] - foupIn.position[2]).toBeCloseTo(LOAD_PORT.dockTravel, 6)
+    expect(foupIn.position[1]).toBeCloseTo(foupOut.position[1], 6)
+    // Half a stroke is half the stroke: the position Tag is continuous.
+    const half = buildCell({ carrierOnPort: true, dockPosition: 0.5 })
+    expect(byId(half.parts, 'port-shelf').position[2]).toBeCloseTo(
+      (shelfOut.position[2] + shelfIn.position[2]) / 2,
+      6,
+    )
+  })
+
+  it('moves the rails and the bracket with the plate, not just the shelf', () => {
+    const out = buildCell({ dockPosition: 0 })
+    const docked = buildCell({ dockPosition: 1 })
+    for (const id of ['port-rail-left', 'port-rail-right', 'port-bracket']) {
+      expect(byId(out.parts, id).position[2] - byId(docked.parts, id).position[2]).toBeCloseTo(
+        LOAD_PORT.dockTravel,
+        6,
+      )
+    }
+    // The door plate stays on the wall: it is what the carrier seals against.
+    expect(byId(out.parts, 'door').position[2]).toBe(byId(docked.parts, 'door').position[2])
+  })
+
+  it('closes the clamp pins on the carrier base and clears them when open', () => {
+    const open = buildCell({ carrierOnPort: true, clampPosition: 0 })
+    const closed = buildCell({ carrierOnPort: true, clampPosition: 1 })
+    const leftOpen = byId(open.parts, 'clamp-pin-left')
+    const rightOpen = byId(open.parts, 'clamp-pin-right')
+    const leftClosed = byId(closed.parts, 'clamp-pin-left')
+    const rightClosed = byId(closed.parts, 'clamp-pin-right')
+
+    const gapOpen = rightOpen.position[0] - leftOpen.position[0]
+    const gapClosed = rightClosed.position[0] - leftClosed.position[0]
+    expect(gapOpen - gapClosed).toBeCloseTo(2 * LOAD_PORT.clampTravel, 6)
+    // Closed, the pins' inner faces touch the FOUP's base flange exactly: a pin
+    // that stopped short would clamp nothing, one that went further would pass
+    // through the carrier.
+    expect(rightClosed.position[0] - LOAD_PORT.clampPinSize / 2).toBeCloseTo(FOUP.width / 2, 6)
+    expect(leftClosed.position[0] + LOAD_PORT.clampPinSize / 2).toBeCloseTo(-FOUP.width / 2, 6)
+    // Open, they are clear of it: a pin inside the carrier's envelope at rest
+    // would mean the carrier cannot be set down at all.
+    expect(gapOpen).toBeGreaterThan(FOUP.width + 0.04)
+    for (const pin of [leftOpen, rightOpen, leftClosed, rightClosed]) {
+      expect(pin.position[1]).toBeGreaterThan(LOAD_PORT.shelfHeight - 0.05)
+      expect(pin.position[1]).toBeLessThan(LOAD_PORT.shelfHeight + 0.06)
+    }
+  })
+
+  it('keeps only the frame-animated door out of the kit, and nothing else', () => {
+    // The door is translated by the renderer (it is fast and needs the extra
+    // smoothing); the dock plate and clamp pins are placed from their Tags, so
+    // they stay in the kit. This asserts the split rather than the mechanism.
+    const { moving, fixed } = splitMoving(buildCell({ carrierOnPort: true }).parts)
+    expect(moving.map((part) => part.id).sort()).toEqual(['door', 'door-seal'])
+    for (const id of ['port-shelf', 'clamp-pin-left', 'clamp-pin-right', 'foup-on-port']) {
+      expect(fixed.map((part) => part.id)).toContain(id)
+    }
+  })
+})

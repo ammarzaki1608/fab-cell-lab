@@ -31,6 +31,16 @@ export const LOAD_PORT = {
   doorThickness: 0.03,
   /** How far the door drops to clear the aperture. */
   doorTravel: 0.42,
+  /**
+   * How far the dock plate carries the carrier into the tool to seal it against
+   * the port door. Real ports stroke about 100 mm.
+   */
+  dockTravel: 0.1,
+  /** Clamp pins close this far on each side of the FOUP base flange. */
+  clampTravel: 0.03,
+  /** Clamp pin cross-section, square. */
+  clampPinSize: 0.03,
+  clampPinHeight: 0.05,
 } as const
 
 /**

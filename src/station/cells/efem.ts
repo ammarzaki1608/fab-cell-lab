@@ -24,6 +24,24 @@ export const efemCell: CellConfig = {
     { name: 'DoorOpenSensor', type: 'BOOL', direction: 'input' },
     { name: 'DoorClosedSensor', type: 'BOOL', direction: 'input', initial: true },
 
+    // --- Carrier clamp and dock plate (Lab 3) -----------------------------
+    // Two pneumatic actuators with one stroke each — the same mechanism code as
+    // the door, told apart by their Tags.
+    { name: 'ClampCmd', type: 'BOOL', direction: 'output' },
+    { name: 'ClampPosition', type: 'REAL', direction: 'input' },
+    { name: 'ClampClosedSensor', type: 'BOOL', direction: 'input' },
+    { name: 'ClampOpenSensor', type: 'BOOL', direction: 'input', initial: true },
+    { name: 'DockCmd', type: 'BOOL', direction: 'output' },
+    { name: 'DockPosition', type: 'REAL', direction: 'input' },
+    { name: 'DockInSensor', type: 'BOOL', direction: 'input' },
+    { name: 'DockOutSensor', type: 'BOOL', direction: 'input', initial: true },
+
+    // --- Sequence controls and status (Lab 3) -----------------------------
+    { name: 'LoadStart', type: 'BOOL', direction: 'input' },
+    { name: 'UnloadStart', type: 'BOOL', direction: 'input' },
+    { name: 'SequenceStep', type: 'INT', direction: 'output' },
+    { name: 'SequenceFault', type: 'BOOL', direction: 'output' },
+
     // --- E84 handoff, active side (driven by the Cell) ---------------------
     { name: 'VALID', type: 'BOOL', direction: 'input' },
     { name: 'CS_0', type: 'BOOL', direction: 'input' },
@@ -46,7 +64,33 @@ export const efemCell: CellConfig = {
     { name: 'HO_AVBL', type: 'BOOL', direction: 'output' },
   ],
   mechanisms: [
-    { kind: 'pneumaticDoor', id: 'loadPortDoor', travelMs: 800 },
+    {
+      kind: 'twoPosition',
+      id: 'loadPortDoor',
+      travelMs: 800,
+      commandTag: 'DoorOpenCmd',
+      positionTag: 'DoorPosition',
+      extendedSensorTag: 'DoorOpenSensor',
+      retractedSensorTag: 'DoorClosedSensor',
+    },
+    {
+      kind: 'twoPosition',
+      id: 'carrierClamp',
+      travelMs: 500,
+      commandTag: 'ClampCmd',
+      positionTag: 'ClampPosition',
+      extendedSensorTag: 'ClampClosedSensor',
+      retractedSensorTag: 'ClampOpenSensor',
+    },
+    {
+      kind: 'twoPosition',
+      id: 'dockPlate',
+      travelMs: 1200,
+      commandTag: 'DockCmd',
+      positionTag: 'DockPosition',
+      extendedSensorTag: 'DockInSensor',
+      retractedSensorTag: 'DockOutSensor',
+    },
     { kind: 'ohtHandoff', id: 'oht', travelMs: 2500, hoistMs: 900, handoffTimeoutMs: 4000 },
   ],
 }

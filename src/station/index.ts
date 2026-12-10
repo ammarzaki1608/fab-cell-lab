@@ -13,5 +13,5 @@ export type {
   TagValue,
 } from './types'
 export { efemCell } from './cells/efem'
-export { LABS, findLab, lab1, lab2, gradeLab, failingSteps } from './lab'
+export { LABS, findLab, lab1, lab2, lab3, gradeLab, failingSteps } from './lab'
 export type { Expectation, Lab, LabCase, LabCaseResult, LabFailure, LabGrade, LabStep } from './lab'

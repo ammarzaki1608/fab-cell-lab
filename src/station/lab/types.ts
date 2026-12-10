@@ -16,6 +16,19 @@ export type Expectation =
   | { readonly kind: 'becomes'; readonly tag: string; readonly value: TagValue; readonly withinMs: number }
   /** The Tag must hold this value for the whole window. */
   | { readonly kind: 'stays'; readonly tag: string; readonly value: TagValue; readonly forMs: number }
+  /**
+   * While `whileTag` holds `whileValue`, `tag` must never hold `value` — the
+   * shape of an interlock, and the only check that can catch a Program which
+   * does the right things in the wrong order.
+   */
+  | {
+      readonly kind: 'neverWhile'
+      readonly tag: string
+      readonly value: TagValue
+      readonly whileTag: string
+      readonly whileValue: TagValue
+      readonly forMs: number
+    }
 
 export interface LabCase {
   readonly id: string

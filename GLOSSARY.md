@@ -122,6 +122,26 @@ _Avoid_: slave, responder
 What the passive side *wants* (`L_REQ`, `U_REQ`). Distinct from what it is *able* to do (`READY`, `HO_AVBL`): a port whose door is open still needs a **FOUP** delivered, it just cannot take one yet.
 _Avoid_: demand, call
 
+**Clamp**:
+The pins that grip a **FOUP** on the **Load Port** shelf so the carrier cannot move. Must be home before the **Dock Plate** carries it anywhere.
+_Avoid_: gripper (that is the OHT's), latch
+
+**Dock Plate**:
+The plate that carries a **FOUP** from the shelf in to seal against the port door. Its stroke is about 100 mm; docked is what makes the **FOUP** door reachable.
+_Avoid_: advance, push plate, load plate
+
+**Sequence Step**:
+The number a **Program** keeps to say which part of a sequence it is in. Numbered 10, 20, 30 so a step can be inserted without renumbering.
+_Avoid_: state (alone; `E10 State` is the machine's, not the Program's), phase
+
+**Step Watchdog**:
+A timer per **Sequence Step** that raises a fault when the step's confirming sensor does not arrive in time — the difference between a sequence that stops and one that walks into a jam.
+_Avoid_: timeout (alone), step timer
+
+**Invariant** (in a Test Case):
+A check of the form "never *this*, while *that*" (`neverWhile`) over a window. The only shape that catches a Program doing the right things in the wrong order.
+_Avoid_: ordering check, sequence assertion
+
 **Slit Valve**:
 The gate between the **EFEM**-side transfer area and the **Process Chamber**.
 _Avoid_: door, gate valve

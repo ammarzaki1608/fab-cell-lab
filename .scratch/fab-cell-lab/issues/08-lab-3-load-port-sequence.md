@@ -4,9 +4,9 @@
 
 **Blocked by:** 07 (OHT and Lab 2)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Clamp, dock and door Mechanisms with sensor Tags and Motion Profiles
-- [ ] Lab 3 expects a CASE-based step sequence; Test Cases check order, sensor confirmation before advancing, and a timeout alarm on a stuck step
-- [ ] Unload sequence is the reverse and is tested
-- [ ] Reference solution passes; starting Program fails
+- [x] Clamp, dock and door Mechanisms with sensor Tags and Motion Profiles
+- [x] Lab 3 expects a CASE-based step sequence; Test Cases check order, sensor confirmation before advancing, and a timeout alarm on a stuck step
+- [x] Unload sequence is the reverse and is tested
+- [x] Reference solution passes; starting Program fails

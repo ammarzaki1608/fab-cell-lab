@@ -123,6 +123,28 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
           continue
         }
 
+        if (expect.kind === 'neverWhile') {
+          const scans = Math.max(1, Math.round(expect.forMs / scanPeriod))
+          for (let index = 0; index < scans; index += 1) {
+            const guarded = same(station.read(expect.whileTag), expect.whileValue)
+            const actual = station.read(expect.tag)
+            if (guarded && same(actual, expect.value)) {
+              return {
+                id: testCase.id,
+                title: testCase.title,
+                passed: false,
+                scans: station.scanCount(),
+                failure: {
+                  ...fail(expect, actual, `${step.label} — at Scan ${station.scanCount()}, while ${expect.whileTag} was ${render(expect.whileValue)}`),
+                  expected: `never ${render(expect.value)} while ${expect.whileTag} is ${render(expect.whileValue)}`,
+                },
+              }
+            }
+            station.step(1)
+          }
+          continue
+        }
+
         const scans = Math.max(1, Math.round(expect.forMs / scanPeriod))
         for (let index = 0; index < scans; index += 1) {
           const actual = station.read(expect.tag)

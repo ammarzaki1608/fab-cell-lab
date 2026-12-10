@@ -99,6 +99,10 @@ export default function App() {
     hoistPosition: numberAt('HoistPosition'),
     carrierOnPort: values.CarrierPresent === true,
     carrierOnVehicle: values.CS_0 === true,
+    // Labs 1 and 2 have no clamp or dock: their Tags do not exist, and absent
+    // reads as 0, which is exactly where an uncommanded plate belongs.
+    dockPosition: numberAt('DockPosition'),
+    clampPosition: numberAt('ClampPosition'),
   }
   const viewing = station.inspected !== null
 
@@ -273,7 +277,9 @@ export default function App() {
                     ) : Array.isArray(value) ? (
                       <code>[{value.join(', ')}]</code>
                     ) : typeof value === 'number' ? (
-                      value.toFixed(3)
+                      // A step number is not a measurement: INT Tags print as
+                      // integers, so `SequenceStep` reads 40 and not 40.000.
+                      tag.type === 'INT' || tag.type === 'DINT' ? String(Math.round(value)) : value.toFixed(3)
                     ) : value === true ? (
                       'TRUE'
                     ) : (

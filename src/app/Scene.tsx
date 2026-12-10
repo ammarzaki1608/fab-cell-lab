@@ -74,8 +74,23 @@ function PartMesh({ part }: { part: Part }) {
  * The Cell. Everything static is built once; the door is a child group that the
  * render loop translates, so a moving Mechanism creates no React work at all.
  */
-function CellBody({ doorOpen, oht }: { doorOpen: number; oht: { parts: readonly Part[] } }) {
-  const { fixed, moving } = useMemo(() => splitMoving(buildCellStatic(doorOpen).parts), [])
+function CellBody({
+  doorOpen,
+  dockPosition,
+  clampPosition,
+  oht,
+}: {
+  doorOpen: number
+  dockPosition: number
+  clampPosition: number
+  oht: { parts: readonly Part[] }
+}) {
+  // The door is built at rest and translated by the render loop below; the slow
+  // mechanisms are placed from their Tags, so their parts are rebuilt instead.
+  const { fixed, moving } = useMemo(
+    () => splitMoving(buildCellStatic({ dockPosition, clampPosition }).parts),
+    [dockPosition, clampPosition],
+  )
   const grid = useMemo(() => floorGrid(), [])
   const door = useRef<Group>(null)
   const follower = useRef(createFollower(0, 40))
@@ -217,6 +232,10 @@ export interface OhtState {
   readonly hoistPosition: number
   readonly carrierOnPort: boolean
   readonly carrierOnVehicle: boolean
+  /** 0 = plate out, 1 = carrier docked against the port door. */
+  readonly dockPosition?: number
+  /** 0 = clamp pins clear, 1 = closed on the carrier base flange. */
+  readonly clampPosition?: number
 }
 
 export interface SceneProps {
@@ -231,15 +250,14 @@ export interface SceneProps {
 export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: SceneProps) {
   const preset = useMemo(() => findPreset(presetId), [presetId])
   const still: OhtState = oht ?? { vehiclePosition: 0, hoistPosition: 0, carrierOnPort: false, carrierOnVehicle: false }
-  const { vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle } = still
+  const { vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition = 0, clampPosition = 0 } = still
   const base = useMemo(() => buildCellStatic().labels, [])
   // Only the vehicle moves, so only its parts are rebuilt when telemetry changes.
-  const moving = useMemo(() => buildOht({ vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle }), [
-    vehiclePosition,
-    hoistPosition,
-    carrierOnPort,
-    carrierOnVehicle,
-  ])
+  const moving = useMemo(
+    () =>
+      buildOht({ vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition }),
+    [vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition],
+  )
   const labels = useMemo(() => [...base, ...moving.labels], [base, moving])
 
   return (
@@ -257,7 +275,7 @@ export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: Sce
       <color attach="background" args={['#10141a']} />
       <fog attach="fog" args={['#10141a', 6, 14]} />
       <Studio />
-      <CellBody doorOpen={doorOpen} oht={moving} />
+      <CellBody doorOpen={doorOpen} dockPosition={dockPosition} clampPosition={clampPosition} oht={moving} />
       <TagLabels labels={labels} visible={showLabels} />
       <CameraRig preset={preset} takeBack={takeBack} />
     </Canvas>

@@ -1,14 +1,24 @@
 import type { Mechanism, MechanismConfig } from './types'
 import { createOhtHandoff } from './ohtHandoff'
-import { createPneumaticDoor, defaultPneumaticDoor } from './pneumaticDoor'
+import { createTwoPosition } from './twoPosition'
 
 const numberOr = (value: unknown, fallback: number): number =>
   typeof value === 'number' ? value : fallback
 
+const tagOr = (value: unknown, fallback: string): string =>
+  typeof value === 'string' ? value : fallback
+
 export function createMechanism(config: MechanismConfig): Mechanism {
   switch (config.kind) {
-    case 'pneumaticDoor':
-      return createPneumaticDoor({ ...defaultPneumaticDoor, id: config.id, travelMs: numberOr(config.travelMs, 800) })
+    case 'twoPosition':
+      return createTwoPosition({
+        id: config.id,
+        travelMs: numberOr(config.travelMs, 800),
+        commandTag: tagOr(config.commandTag, 'DoorOpenCmd'),
+        positionTag: tagOr(config.positionTag, 'DoorPosition'),
+        extendedSensorTag: tagOr(config.extendedSensorTag, 'DoorOpenSensor'),
+        retractedSensorTag: tagOr(config.retractedSensorTag, 'DoorClosedSensor'),
+      })
     case 'ohtHandoff':
       return createOhtHandoff({
         id: config.id,

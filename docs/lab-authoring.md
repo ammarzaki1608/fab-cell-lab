@@ -42,9 +42,12 @@ Register it in `src/station/lab/index.ts` — `LABS` is in teaching order.
 | `check` + `equals` | Assert a value right now. |
 | `check` + `becomes` | Assert a Tag reaches a value within a window; fails with the Scan it gave up on. |
 | `check` + `stays` | Assert a Tag holds a value for a whole window; fails on the Scan it changed. |
+| `check` + `neverWhile` | A guard: while `whileTag` holds `whileValue`, `tag` must never hold `value`, over the whole window. The only Expectation that can fail a Program which does the right things in the wrong order — use it for every interlock (see `docs/sequence-logic.md`). |
 
 `stays` is the one that catches real bugs. A check-at-the-end grader passes a
-Program that pulses an output on for one Scan; `stays` does not.
+Program that pulses an output on for one Scan; `stays` does not. `neverWhile` is
+its conditional cousin: `stays` says "never", `neverWhile` says "never while the
+machine is in this state", which is what an interlock actually promises.
 
 ## The three rules a Lab must satisfy
 

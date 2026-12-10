@@ -196,4 +196,38 @@ describe('Session: a frozen replay shows the failure, not just the verdict', () 
     expect(session.state.snapshot.simTimeMs).toBeGreaterThanOrEqual(500)
     expect(session.state.snapshot.values.DoorOpenSensor).toBe(true)
   })
+
+  it('stops a replay on the Scan an invariant breaks, not at the end of its window', () => {
+    // An invariant has no "wrong at the end": the moment the door opens while
+    // the carrier is not docked, the replay has something to show.
+    const session = start()
+    session.handle({ type: 'load', source: 'DoorOpenCmd := OpenBtn;' })
+    session.handle({
+      type: 'replay',
+      caseTitle: 'No door before the dock',
+      steps: [
+        { kind: 'set', tag: 'OpenBtn', value: true },
+        { kind: 'set', tag: 'DockOutSensor', value: true },
+        {
+          kind: 'check',
+          label: 'the door must not open before the carrier is docked',
+          expect: {
+            kind: 'neverWhile',
+            tag: 'DoorOpenCmd',
+            value: true,
+            whileTag: 'DockInSensor',
+            whileValue: false,
+            forMs: 5000,
+          },
+        },
+      ],
+    })
+
+    for (let index = 0; index < 200 && session.state.replay?.stuck !== true; index += 1) session.tick(100)
+
+    expect(session.state.replay?.stuck).toBe(true)
+    expect(session.state.replay?.label).toBe('the door must not open before the carrier is docked')
+    // Well inside the 5 s window: it stopped when the command came up.
+    expect(session.state.snapshot.simTimeMs).toBeLessThan(1000)
+  })
 })

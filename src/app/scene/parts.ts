@@ -29,8 +29,13 @@ export interface Part {
 }
 
 /**
- * Parts that move with a Mechanism. They are built once at rest and translated
- * by the renderer every frame, so a moving door never rebuilds the kit.
+ * Parts that move with a Mechanism and are translated by the renderer every
+ * frame, so a moving door never rebuilds the kit.
+ *
+ * Only the door is animated this way. The dock plate and the clamp pins are
+ * placed by their Tag values on every render instead — they are slow mechanisms
+ * whose position the Station already smooths, so smoothing them again in the
+ * renderer would only add lag. Two ways to move, each for a reason.
  */
 export const MOVING_PART_IDS = ['door', 'door-seal'] as const
 
@@ -65,6 +70,10 @@ export interface BuildOptions {
   readonly vehiclePosition?: number
   /** 0 = hoist up, 1 = hoist down at the port shelf. */
   readonly hoistPosition?: number
+  /** 0 = plate out, 1 = carrier docked against the port door. */
+  readonly dockPosition?: number
+  /** 0 = clamp pins clear, 1 = closed on the carrier base flange. */
+  readonly clampPosition?: number
   /** The port's carrier sensor: a FOUP is standing on the shelf. */
   readonly carrierOnPort?: boolean
   /** A FOUP is hanging on the vehicle's hoist. */
@@ -154,12 +163,20 @@ const plane = (
   text?: string,
 ): Part => ({ id, material, shape: { kind: 'plane', width, height }, position, rotation, shadow, ...(text ? { text } : {}) })
 
-/**
- * The Cell's geometry, as data. The renderer walks this list; nothing is
- * positioned in JSX. That is what lets the dimensions be tested without a GPU —
- * and there is no GPU in the environment this was built in.
- */
-export function buildCellStatic(doorOpen = 0): CellScene {
+/** How far the dock plate has carried the carrier in, in metres. */
+export function dockOffset(options: BuildOptions): number {
+  return clamp01(options.dockPosition ?? 0) * LOAD_PORT.dockTravel
+}
+
+/** How far each clamp pin has closed, in metres. */
+export function clampOffset(options: BuildOptions): number {
+  return clamp01(options.clampPosition ?? 0) * LOAD_PORT.clampTravel
+}
+
+export function buildCellStatic(options: BuildOptions = {}): CellScene {
+  const doorOpen = clamp01(options.doorOpen ?? 0)
+  const docked = dockOffset(options)
+  const clamped = clampOffset(options)
   const { width, depth, height, profile } = CELL
   const halfWidth = width / 2 - profile / 2
   const halfDepth = depth / 2 - profile / 2
@@ -238,10 +255,27 @@ export function buildCellStatic(doorOpen = 0): CellScene {
     box('port-surround-bottom', 'stainless', [0.44, 0.05, 0.03], [0, apertureCentreY - LOAD_PORT.apertureHeight / 2 - 0.025, frontFace + 0.02]),
     box('port-surround-left', 'stainless', [0.05, LOAD_PORT.apertureHeight, 0.03], [-LOAD_PORT.apertureWidth / 2 - 0.025, apertureCentreY, frontFace + 0.02]),
     box('port-surround-right', 'stainless', [0.05, LOAD_PORT.apertureHeight, 0.03], [LOAD_PORT.apertureWidth / 2 + 0.025, apertureCentreY, frontFace + 0.02]),
-    box('port-shelf', 'stainless', [LOAD_PORT.shelfWidth, 0.04, LOAD_PORT.shelfDepth], [0, LOAD_PORT.shelfHeight - 0.02, frontFace + 0.06], 'both'),
-    box('port-rail-left', 'rubber', [0.03, 0.02, LOAD_PORT.shelfDepth * 0.8], [-LOAD_PORT.shelfWidth / 2 + 0.05, LOAD_PORT.shelfHeight + 0.01, frontFace + 0.06]),
-    box('port-rail-right', 'rubber', [0.03, 0.02, LOAD_PORT.shelfDepth * 0.8], [LOAD_PORT.shelfWidth / 2 - 0.05, LOAD_PORT.shelfHeight + 0.01, frontFace + 0.06]),
-    box('port-bracket', 'stainless', [0.5, 0.06, 0.36], [0, LOAD_PORT.shelfHeight - 0.08, frontFace + 0.05]),
+    box('port-shelf', 'stainless', [LOAD_PORT.shelfWidth, 0.04, LOAD_PORT.shelfDepth], [0, LOAD_PORT.shelfHeight - 0.02, frontFace + 0.06 - docked], 'both'),
+    box('port-rail-left', 'rubber', [0.03, 0.02, LOAD_PORT.shelfDepth * 0.8], [-LOAD_PORT.shelfWidth / 2 + 0.05, LOAD_PORT.shelfHeight + 0.01, frontFace + 0.06 - docked]),
+    box('port-rail-right', 'rubber', [0.03, 0.02, LOAD_PORT.shelfDepth * 0.8], [LOAD_PORT.shelfWidth / 2 - 0.05, LOAD_PORT.shelfHeight + 0.01, frontFace + 0.06 - docked]),
+    box('port-bracket', 'stainless', [0.5, 0.06, 0.36], [0, LOAD_PORT.shelfHeight - 0.08, frontFace + 0.05 - docked]),
+
+    // The clamp pins: two square pins at the shelf's edges that close on the
+    // FOUP's base flange. Open they sit clear of a carrier; closed they touch.
+    box(
+      'clamp-pin-left',
+      'stainless',
+      [LOAD_PORT.clampPinSize, LOAD_PORT.clampPinHeight, LOAD_PORT.clampPinSize * 2],
+      [-(FOUP.width / 2 + LOAD_PORT.clampPinSize / 2 + LOAD_PORT.clampTravel) + clamped, LOAD_PORT.shelfHeight + 0.015, frontFace + 0.06 - docked],
+      'cast',
+    ),
+    box(
+      'clamp-pin-right',
+      'stainless',
+      [LOAD_PORT.clampPinSize, LOAD_PORT.clampPinHeight, LOAD_PORT.clampPinSize * 2],
+      [FOUP.width / 2 + LOAD_PORT.clampPinSize / 2 + LOAD_PORT.clampTravel - clamped, LOAD_PORT.shelfHeight + 0.015, frontFace + 0.06 - docked],
+      'cast',
+    ),
 
     // The door: moves only in Y, by exactly doorTravel between shut and open.
     box('door', 'doorPlate', [LOAD_PORT.doorWidth, LOAD_PORT.doorHeight, LOAD_PORT.doorThickness], [0, doorY, frontFace + 0.035], 'cast'),
@@ -339,10 +373,12 @@ export function buildOht(options: BuildOptions = {}): CellScene {
     )
   }
   if (carrierOnPort) {
-    // Set down: standing on the shelf, which is a fixed height, not the hoist's.
+    // Set down: standing on the shelf, which is a fixed height, not the hoist's
+    // — and carried in with the dock plate, which is not fixed.
+    const dockedZ = portZ - dockOffset(options)
     parts.push(
-      box('foup-on-port', 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [0, OHT.carryDownY + FOUP.height / 2, portZ], 'cast'),
-      box('foup-base-port', 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [0, OHT.carryDownY + 0.02, portZ]),
+      box('foup-on-port', 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [0, OHT.carryDownY + FOUP.height / 2, dockedZ], 'cast'),
+      box('foup-base-port', 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [0, OHT.carryDownY + 0.02, dockedZ]),
     )
   }
 
@@ -356,7 +392,7 @@ export function buildOht(options: BuildOptions = {}): CellScene {
 
 /** The whole scene: the tool, then the fab around it. */
 export function buildCell(options: BuildOptions = {}): CellScene {
-  const base = buildCellStatic(options.doorOpen ?? 0)
+  const base = buildCellStatic(options)
   const oht = buildOht(options)
   return { parts: [...base.parts, ...oht.parts], labels: [...base.labels, ...oht.labels] }
 }

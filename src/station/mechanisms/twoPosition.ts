@@ -1,19 +1,23 @@
 import type { Mechanism, MechanismIo } from './types'
 
-export interface PneumaticDoorConfig {
+/**
+ * A two-position pneumatic actuator: a clamp, a dock plate, a door. It has two
+ * end stops, one command, one position and two truth-telling seat sensors.
+ *
+ * The difference between a clamp and a dock plate is a stroke and a travel time,
+ * so they share this code and are told apart by nothing but configuration. What
+ * they must never share is a Tag: two actuators writing one position Tag would
+ * look correct in any test that only ever drove one of them.
+ */
+export interface TwoPositionConfig {
   readonly id: string
   readonly travelMs: number
   readonly commandTag: string
   readonly positionTag: string
-  readonly openSensorTag: string
-  readonly closedSensorTag: string
-}
-
-export const defaultPneumaticDoor: Omit<PneumaticDoorConfig, 'id' | 'travelMs'> = {
-  commandTag: 'DoorOpenCmd',
-  positionTag: 'DoorPosition',
-  openSensorTag: 'DoorOpenSensor',
-  closedSensorTag: 'DoorClosedSensor',
+  /** TRUE when the actuator is at, or effectively at, its extended end stop. */
+  readonly extendedSensorTag: string
+  /** TRUE when it is at, or effectively at, its retracted end stop. */
+  readonly retractedSensorTag: string
 }
 
 /**
@@ -21,14 +25,17 @@ export const defaultPneumaticDoor: Omit<PneumaticDoorConfig, 'id' | 'travelMs'> 
  * The natural frequency comes from the declared travel time (about 4.4 time
  * constants to reach the sensor), the damping ratio is fixed at 0.6.
  */
-function profileFor(travelMs: number) {
+export function profileFor(travelMs: number) {
   const seconds = Math.max(travelMs, 50) / 1000
   const omega = 4.4 / seconds
   const zeta = 0.6
   return { stiffness: omega * omega, damping: 2 * zeta * omega, maxVelocity: omega * 0.9 }
 }
 
-export function createPneumaticDoor(config: PneumaticDoorConfig): Mechanism {
+/** Position at which a seat sensor is allowed to claim the end stop. */
+export const SEAT = 0.98
+
+export function createTwoPosition(config: TwoPositionConfig): Mechanism {
   const { stiffness, damping, maxVelocity } = profileFor(config.travelMs)
   let position = 0
   let velocity = 0
@@ -46,6 +53,8 @@ export function createPneumaticDoor(config: PneumaticDoorConfig): Mechanism {
       if (velocity > maxVelocity) velocity = maxVelocity
       if (velocity < -maxVelocity) velocity = -maxVelocity
       position += velocity * dt
+      // The end stop is where the velocity dies: clamping here is what keeps a
+      // damped profile from ringing past 1 and reporting a seat it never had.
       if (position >= 1) {
         position = 1
         velocity = 0
@@ -55,8 +64,8 @@ export function createPneumaticDoor(config: PneumaticDoorConfig): Mechanism {
         velocity = 0
       }
       io.write(config.positionTag, Math.round(position * 1e6) / 1e6)
-      io.write(config.openSensorTag, position >= 0.98)
-      io.write(config.closedSensorTag, position <= 0.02)
+      io.write(config.extendedSensorTag, position >= SEAT)
+      io.write(config.retractedSensorTag, position <= 1 - SEAT)
     },
   }
 }
