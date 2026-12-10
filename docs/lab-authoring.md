@@ -39,10 +39,16 @@ Register it in `src/station/lab/index.ts` — `LABS` is in teaching order.
 |---|---|
 | `set` | Force an input Tag to a field value, then run one Scan so the Program sees it. Forced, not merely written: a Mechanism writes its own sensors every substep and would otherwise overwrite the step within a millisecond — a Case that says "the port door is open" has to *stay* open. |
 | `advance` | Advance Sim Time by a wall-clock amount, one Scan at a time. |
+| `when` | Advance until a Tag holds a value, or fail the Case with the Tag and the budget it was given. What a Case about motion needs: "wait until a wafer is gripped", not "advance 400 ms and hope". |
 | `check` + `equals` | Assert a value right now. |
 | `check` + `becomes` | Assert a Tag reaches a value within a window; fails with the Scan it gave up on. |
 | `check` + `stays` | Assert a Tag holds a value for a whole window; fails on the Scan it changed. |
 | `check` + `neverWhile` | A guard: while `whileTag` holds `whileValue`, `tag` must never hold `value`, over the whole window. The only Expectation that can fail a Program which does the right things in the wrong order — use it for every interlock (see `docs/sequence-logic.md`). |
+
+`when` is a step, not a Check: it settles *when* the Case acts, so a slow
+mechanism (a 1.1 s robot move) does not turn every Case that follows into a race
+against a wall-clock guess. It has a deadline, so a Program that never arrives is
+a failure rather than a slow Case.
 
 `stays` is the one that catches real bugs. A check-at-the-end grader passes a
 Program that pulses an output on for one Scan; `stays` does not. `neverWhile` is

@@ -1,5 +1,6 @@
 import type { CellConfig } from '../types'
 import { FULL_FOUP } from './foup'
+import { HOME_POSE, TRANSFER_PIVOT, TRANSFER_STATIONS, TRANSFER_TIMING, transferOf } from './transfer'
 
 /**
  * The EFEM load port and the OHT that serves it — one Cell, shared by every Lab.
@@ -110,6 +111,58 @@ export const efemCell: CellConfig = {
     /** Why the tool will not start a lot, visible where the host can ask. */
     { name: 'StartPermissive', type: 'BOOL', direction: 'output' },
 
+    // --- Wafer transfer: slit valve, robot, aligner (Lab 6) ---------------
+    // The gate between the EFEM and the process chamber: the same two-position
+    // mechanism as the port door, told apart by its Tags.
+    { name: 'SlitValveCmd', type: 'BOOL', direction: 'output' },
+    { name: 'SlitValvePosition', type: 'REAL', direction: 'input' },
+    { name: 'SlitValveOpenSensor', type: 'BOOL', direction: 'input' },
+    { name: 'SlitValveClosedSensor', type: 'BOOL', direction: 'input', initial: true },
+
+    // The two servo axes of the transfer robot, published as REAL — which is how
+    // a real EFEM reports them, and how the Cell draws the arm without knowing
+    // any kinematics. The station list below is the same list the Mechanism uses.
+    {
+      name: 'RobotStationCmd',
+      type: 'INT',
+      direction: 'output',
+      initial: 0,
+      enum: TRANSFER_STATIONS.map((station) => station.name),
+    },
+    { name: 'RobotTheta', type: 'REAL', direction: 'input', initial: HOME_POSE.theta },
+    { name: 'RobotRadius', type: 'REAL', direction: 'input', initial: HOME_POSE.radius },
+    {
+      name: 'RobotAtStation',
+      type: 'INT',
+      direction: 'input',
+      initial: 0,
+      enum: TRANSFER_STATIONS.map((station) => station.name),
+    },
+    { name: 'RobotInPosition', type: 'BOOL', direction: 'input', initial: true },
+    /** The arm is commanded into a shut slit valve and will not move. */
+    { name: 'RobotBlocked', type: 'BOOL', direction: 'input' },
+
+    // The vacuum gripper. `VacuumOk` is the switch, not the command: a wafer is
+    // gripped when the switch says so, a quarter of a second after the command.
+    { name: 'VacuumCmd', type: 'BOOL', direction: 'output' },
+    { name: 'VacuumOk', type: 'BOOL', direction: 'input' },
+    { name: 'WaferLost', type: 'BOOL', direction: 'input' },
+
+    // The aligner behind the robot: it spins the wafer to find its notch.
+    { name: 'AlignerStart', type: 'BOOL', direction: 'output' },
+    { name: 'AlignerWaferPresent', type: 'BOOL', direction: 'input' },
+    { name: 'AlignerDone', type: 'BOOL', direction: 'input' },
+    /** Chuck angle in radians, so the spin is visible without the renderer guessing. */
+    { name: 'AlignerAngle', type: 'REAL', direction: 'input' },
+    { name: 'ChamberWaferPresent', type: 'BOOL', direction: 'input' },
+
+    // Transfer controls and status (Lab 6).
+    { name: 'TransferStart', type: 'BOOL', direction: 'input' },
+    { name: 'TransferStep', type: 'INT', direction: 'output' },
+    { name: 'TransferFault', type: 'BOOL', direction: 'output' },
+    { name: 'TransferDone', type: 'BOOL', direction: 'output' },
+    { name: 'VacuumAlarm', type: 'BOOL', direction: 'output' },
+
     // --- E84 handoff, active side (driven by the Cell) ---------------------
     { name: 'VALID', type: 'BOOL', direction: 'input' },
     { name: 'CS_0', type: 'BOOL', direction: 'input' },
@@ -171,6 +224,25 @@ export const efemCell: CellConfig = {
       sweepDoneTag: 'MapSweepDone',
       doorPositionTag: 'DoorPosition',
       dockedTag: 'DockInSensor',
+    },
+    {
+      kind: 'twoPosition',
+      id: 'slitValve',
+      travelMs: 500,
+      commandTag: 'SlitValveCmd',
+      positionTag: 'SlitValvePosition',
+      extendedSensorTag: 'SlitValveOpenSensor',
+      retractedSensorTag: 'SlitValveClosedSensor',
+    },
+    {
+      kind: 'waferTransfer',
+      ...transferOf(FULL_FOUP.slots.length),
+      baseX: TRANSFER_PIVOT.x,
+      baseZ: TRANSFER_PIVOT.z,
+      stations: TRANSFER_STATIONS,
+      travelMs: TRANSFER_TIMING.travelMs,
+      vacuumMs: TRANSFER_TIMING.vacuumMs,
+      alignMs: TRANSFER_TIMING.alignMs,
     },
     { kind: 'ohtHandoff', id: 'oht', travelMs: 2500, hoistMs: 900, handoffTimeoutMs: 4000 },
   ],

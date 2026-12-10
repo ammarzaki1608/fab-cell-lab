@@ -8,6 +8,18 @@ import type { CellConfig, Diagnostic, TagSnapshotValue, TagValue } from '../type
 export type LabStep =
   | { readonly kind: 'set'; readonly tag: string; readonly value: TagValue; readonly note?: string }
   | { readonly kind: 'advance'; readonly ms: number; readonly note?: string }
+  /**
+   * Advance until the Cell reaches this value, or fail the Case if it never
+   * does. What a Case about motion needs: "wait until the wafer is gripped", not
+   * "advance 400 ms and hope the machine is where the last run left it".
+   */
+  | {
+      readonly kind: 'when'
+      readonly tag: string
+      readonly value: TagSnapshotValue
+      readonly timeoutMs: number
+      readonly note?: string
+    }
   /** A different carrier: the OHT has taken this one away and brought another. */
   | { readonly kind: 'foup'; readonly content: FoupContent | null; readonly note?: string }
   | { readonly kind: 'check'; readonly label: string; readonly expect: Expectation }

@@ -1,6 +1,7 @@
 import type { Mechanism, MechanismConfig } from './types'
 import { createFoupMapper } from './foupMapper'
 import { createOhtHandoff } from './ohtHandoff'
+import { createWaferTransfer, type TransferStation } from './waferTransfer'
 import { createTwoPosition } from './twoPosition'
 
 const numberOr = (value: unknown, fallback: number): number =>
@@ -8,6 +9,9 @@ const numberOr = (value: unknown, fallback: number): number =>
 
 const tagOr = (value: unknown, fallback: string): string =>
   typeof value === 'string' ? value : fallback
+
+const stationsOr = (value: unknown): readonly TransferStation[] =>
+  Array.isArray(value) ? (value as readonly TransferStation[]) : []
 
 export function createMechanism(config: MechanismConfig): Mechanism {
   switch (config.kind) {
@@ -40,6 +44,34 @@ export function createMechanism(config: MechanismConfig): Mechanism {
         sweepDoneTag: tagOr(config.sweepDoneTag, 'MapSweepDone'),
         doorPositionTag: tagOr(config.doorPositionTag, 'DoorPosition'),
         dockedTag: tagOr(config.dockedTag, 'DockInSensor'),
+      })
+    case 'waferTransfer':
+      return createWaferTransfer({
+        id: config.id,
+        baseX: numberOr(config.baseX, 0),
+        baseZ: numberOr(config.baseZ, 0),
+        stations: stationsOr(config.stations),
+        stationCommandTag: tagOr(config.stationCommandTag, 'RobotStationCmd'),
+        thetaTag: tagOr(config.thetaTag, 'RobotTheta'),
+        radiusTag: tagOr(config.radiusTag, 'RobotRadius'),
+        atStationTag: tagOr(config.atStationTag, 'RobotAtStation'),
+        inPositionTag: tagOr(config.inPositionTag, 'RobotInPosition'),
+        blockedTag: tagOr(config.blockedTag, 'RobotBlocked'),
+        vacuumCommandTag: tagOr(config.vacuumCommandTag, 'VacuumCmd'),
+        vacuumOkTag: tagOr(config.vacuumOkTag, 'VacuumOk'),
+        waferLostTag: tagOr(config.waferLostTag, 'WaferLost'),
+        alignerStartTag: tagOr(config.alignerStartTag, 'AlignerStart'),
+        alignerWaferTag: tagOr(config.alignerWaferTag, 'AlignerWaferPresent'),
+        alignerDoneTag: tagOr(config.alignerDoneTag, 'AlignerDone'),
+        alignerAngleTag: tagOr(config.alignerAngleTag, 'AlignerAngle'),
+        chamberWaferTag: tagOr(config.chamberWaferTag, 'ChamberWaferPresent'),
+        doorOpenTag: tagOr(config.doorOpenTag, 'DoorOpenSensor'),
+        dockedTag: tagOr(config.dockedTag, 'DockInSensor'),
+        slitValveOpenTag: tagOr(config.slitValveOpenTag, 'SlitValveOpenSensor'),
+        travelMs: numberOr(config.travelMs, 1100),
+        vacuumMs: numberOr(config.vacuumMs, 250),
+        alignMs: numberOr(config.alignMs, 700),
+        portWafers: numberOr(config.portWafers, 0),
       })
     default:
       throw new Error(`Unknown Mechanism kind '${config.kind}'`)

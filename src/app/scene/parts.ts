@@ -1,6 +1,19 @@
 import type { FoupContent } from '../../station'
 import { CELL, CELL_ENVELOPE, FLOOR, FOUP, LOAD_PORT, OHT } from './dimensions'
 import type { MaterialId } from './materials'
+import { buildTransfer } from './transfer'
+import {
+  ALIGNER,
+  ALIGNER_AT,
+  CHAMBER,
+  CHAMBER_AT,
+  CHAMBER_BASE_Y,
+  CHAMBER_CENTRE_Z,
+  COLUMN_RADIUS,
+  PORT_AT,
+  PIVOT,
+  WAFER_PLANE_Y,
+} from './transferGeometry'
 
 export type Vec3 = readonly [number, number, number]
 
@@ -88,6 +101,24 @@ export interface BuildOptions {
   readonly slotMap?: readonly boolean[]
   /** The Program says the sweep finished, so the map is worth showing. */
   readonly mapDone?: boolean
+  /** RobotTheta: the arm's bearing, radians from +Z towards +X. */
+  readonly robotTheta?: number
+  /** RobotRadius: how far the wrist is from the pivot, in metres. */
+  readonly robotRadius?: number
+  /** VacuumOk: the blade is actually holding a wafer. */
+  readonly holding?: boolean
+  readonly alignerWafer?: boolean
+  /** AlignerAngle, radians — what makes the chuck look like it spins. */
+  readonly alignerAngle?: number
+  readonly chamberWafer?: boolean
+  /** SlitValvePosition: 0 shut, 1 fully open. */
+  readonly slitOpen?: number
+  /**
+   * How many of the carrier's wafers are somewhere else — on the blade, the
+   * chuck or the chamber pedestal. The carrier cannot show a wafer that has left
+   * it, and the scene knows where they are without asking a Program.
+   */
+  readonly wafersAway?: number
 }
 
 /** Where the OHT is, in metres: the tag values mapped onto the rail. */
@@ -124,17 +155,27 @@ export function estimateTriangles(parts: readonly Part[]): number {
   return total
 }
 
-/** A part must sit inside the room, not outside it. The floor is the room. */
+/**
+ * A part must sit inside the room, not outside it. The floor is the room.
+ *
+ * The extent is the part's box after its Y rotation, not before: a window 0.68 m
+ * wide and turned to face ±X is 0.68 m of *Z*, and calling it 0.68 m of X would
+ * fail a part that is where it belongs.
+ */
 export function outsideEnvelope(part: Part): boolean {
   if (part.ground || part.ambient) return false
   const [x, y, z] = part.position
   const half = (size: Vec3): Vec3 => [size[0] / 2, size[1] / 2, size[2] / 2]
-  const extent =
+  const own =
     part.shape.kind === 'box'
       ? half(part.shape.size)
       : part.shape.kind === 'cylinder'
         ? ([part.shape.radius, part.shape.height / 2, part.shape.radius] as Vec3)
         : ([part.shape.width / 2, part.shape.height / 2, 0] as Vec3)
+  const turn = part.rotation?.[1] ?? 0
+  const cos = Math.abs(Math.cos(turn))
+  const sin = Math.abs(Math.sin(turn))
+  const extent: Vec3 = [own[0] * cos + own[2] * sin, own[1], own[0] * sin + own[2] * cos]
 
   return (
     x - extent[0] < CELL_ENVELOPE.minX ||
@@ -206,7 +247,12 @@ function foupKit(
   ]
   if (foup === null) return parts
 
-  for (const slot of foup.slots) {
+  const away = Math.max(0, Math.round(options.wafersAway ?? 0))
+  // Slots are drawn top-down out of the carrier: the highest ones leave first,
+  // because the arm reaches in over the top of the stack.
+  const present = away > 0 ? foup.slots.slice(0, Math.max(0, foup.slots.length - away)) : foup.slots
+
+  for (const slot of present) {
     if (slot < 1 || slot > FOUP.slotCount) continue
     const mapped = mapDone && slotMap[slot - 1] === true
     const wafer = disc(`wafer-${slot}`, mapped ? 'waferMapped' : 'wafer', FOUP.waferDiameter / 2, FOUP.waferThickness, [
@@ -341,9 +387,109 @@ export function buildCellStatic(options: BuildOptions = {}): CellScene {
     box('rear-panel', 'panelPainted', [width - 2 * profile, 1.7, 0.02], [0, 1.0, -frontFace], 'cast'),
     box('side-panel-left', 'panelPainted', [0.02, 1.5, depth - 2 * profile], [-halfWidth, 1.05, 0], 'cast'),
     box('side-panel-right', 'panelPainted', [0.02, 1.5, depth - 2 * profile], [halfWidth, 1.05, 0], 'cast'),
-    plane('window', 'polycarbonate', 0.42, 0.46, [-halfWidth - 0.011, 1.25, -0.05], [0, -Math.PI / 2, 0], 'none'),
-    box('window-frame-left', 'trunking', [0.03, 0.5, 0.03], [-halfWidth - 0.005, 1.25, 0.19]),
-    box('window-frame-right', 'trunking', [0.03, 0.5, 0.03], [-halfWidth - 0.005, 1.25, -0.29]),
+    // The EFEM view window: big enough to watch a wafer go from the carrier to
+    // the chamber, because watching it is the whole point of Lab 6.
+    plane('window', 'polycarbonate', 0.68, 0.5, [-halfWidth - 0.011, WAFER_PLANE_Y + 0.02, 0.03], [0, -Math.PI / 2, 0], 'none'),
+    box('window-frame-left', 'trunking', [0.03, 0.56, 0.03], [-halfWidth - 0.005, WAFER_PLANE_Y + 0.02, 0.385]),
+    box('window-frame-right', 'trunking', [0.03, 0.56, 0.03], [-halfWidth - 0.005, WAFER_PLANE_Y + 0.02, -0.325]),
+    box('window-frame-top', 'trunking', [0.03, 0.03, 0.74], [-halfWidth - 0.005, WAFER_PLANE_Y + 0.30, 0.03]),
+    box('window-frame-bottom', 'trunking', [0.03, 0.03, 0.74], [-halfWidth - 0.005, WAFER_PLANE_Y - 0.26, 0.03]),
+
+    // --- The EFEM interior: a deck, the robot's column, the aligner pedestal
+    // and the process chamber behind the slit valve -------------------------
+    box('efem-deck', 'basePlate', [width - 0.14, 0.03, depth - 0.14], [0, 0.115, 0], 'receive'),
+    { ...disc('robot-column', 'stainless', COLUMN_RADIUS, WAFER_PLANE_Y - 0.13, [PIVOT.x, 0.13 + (WAFER_PLANE_Y - 0.13) / 2, PIVOT.z]) },
+    {
+      ...disc('robot-base', 'basePlate', COLUMN_RADIUS * 1.9, 0.03, [PIVOT.x, 0.145, PIVOT.z]),
+    },
+    disc(
+      'aligner-pedestal',
+      'stainless',
+      ALIGNER.radius * 0.42,
+      WAFER_PLANE_Y - 0.13 - ALIGNER.thickness,
+      [ALIGNER_AT.x, 0.13 + (WAFER_PLANE_Y - 0.13 - ALIGNER.thickness) / 2, ALIGNER_AT.z],
+    ),
+
+    // The chamber: a box with a slit in the face that looks at the robot. Built
+    // from strips rather than one slab, or the slit would be a painted line.
+    box('chamber-base', 'basePlate', [CHAMBER.width, CHAMBER.wall, CHAMBER.depth], [CHAMBER_AT.x, CHAMBER_BASE_Y + CHAMBER.wall / 2, CHAMBER_CENTRE_Z]),
+    box(
+      'chamber-roof',
+      'panelPainted',
+      [CHAMBER.width, CHAMBER.wall, CHAMBER.depth],
+      [CHAMBER_AT.x, CHAMBER_BASE_Y + CHAMBER.height - CHAMBER.wall / 2, CHAMBER_CENTRE_Z],
+    ),
+    box(
+      'chamber-left',
+      'panelPainted',
+      [CHAMBER.wall, CHAMBER.height - 2 * CHAMBER.wall, CHAMBER.depth],
+      [CHAMBER_AT.x - CHAMBER.width / 2 + CHAMBER.wall / 2, CHAMBER_BASE_Y + CHAMBER.height / 2, CHAMBER_CENTRE_Z],
+    ),
+    box(
+      'chamber-right',
+      'panelPainted',
+      [CHAMBER.wall, CHAMBER.height - 2 * CHAMBER.wall, CHAMBER.depth],
+      [CHAMBER_AT.x + CHAMBER.width / 2 - CHAMBER.wall / 2, CHAMBER_BASE_Y + CHAMBER.height / 2, CHAMBER_CENTRE_Z],
+    ),
+    box(
+      'chamber-back',
+      'panelPainted',
+      [CHAMBER.width, CHAMBER.height - 2 * CHAMBER.wall, CHAMBER.wall],
+      [CHAMBER_AT.x, CHAMBER_BASE_Y + CHAMBER.height / 2, CHAMBER_CENTRE_Z - CHAMBER.depth / 2 + CHAMBER.wall / 2],
+    ),
+    box(
+      'chamber-face-under',
+      'stainless',
+      [CHAMBER.width, WAFER_PLANE_Y - CHAMBER.slitHeight / 2 - (CHAMBER_BASE_Y + CHAMBER.wall), CHAMBER.wall],
+      [
+        CHAMBER_AT.x,
+        (CHAMBER_BASE_Y + CHAMBER.wall + WAFER_PLANE_Y - CHAMBER.slitHeight / 2) / 2,
+        CHAMBER.frontZ - CHAMBER.wall / 2,
+      ],
+    ),
+    box(
+      'chamber-face-over',
+      'stainless',
+      [CHAMBER.width, CHAMBER_BASE_Y + CHAMBER.height - CHAMBER.wall - (WAFER_PLANE_Y + CHAMBER.slitHeight / 2), CHAMBER.wall],
+      [
+        CHAMBER_AT.x,
+        (WAFER_PLANE_Y + CHAMBER.slitHeight / 2 + CHAMBER_BASE_Y + CHAMBER.height - CHAMBER.wall) / 2,
+        CHAMBER.frontZ - CHAMBER.wall / 2,
+      ],
+    ),
+    box(
+      'chamber-face-left',
+      'stainless',
+      [(CHAMBER.width - CHAMBER.slitWidth) / 2, CHAMBER.slitHeight, CHAMBER.wall],
+      [
+        CHAMBER_AT.x - CHAMBER.slitWidth / 2 - (CHAMBER.width - CHAMBER.slitWidth) / 4,
+        WAFER_PLANE_Y,
+        CHAMBER.frontZ - CHAMBER.wall / 2,
+      ],
+    ),
+    box(
+      'chamber-face-right',
+      'stainless',
+      [(CHAMBER.width - CHAMBER.slitWidth) / 2, CHAMBER.slitHeight, CHAMBER.wall],
+      [
+        CHAMBER_AT.x + CHAMBER.slitWidth / 2 + (CHAMBER.width - CHAMBER.slitWidth) / 4,
+        WAFER_PLANE_Y,
+        CHAMBER.frontZ - CHAMBER.wall / 2,
+      ],
+    ),
+    // The pedestal the wafer sits on inside. Drawn whether or not a wafer is on
+    // it, because a chamber does not grow a pedestal when it is loaded.
+    disc(
+      'chamber-pedestal',
+      'stainless',
+      0.1,
+      WAFER_PLANE_Y - CHAMBER_BASE_Y - CHAMBER.wall - FOUP.waferThickness / 2,
+      [
+        CHAMBER_AT.x,
+        CHAMBER_BASE_Y + CHAMBER.wall + (WAFER_PLANE_Y - CHAMBER_BASE_Y - CHAMBER.wall - FOUP.waferThickness / 2) / 2,
+        CHAMBER_AT.z,
+      ],
+    ),
 
     // Cable trunking along the top and down the back corner.
     box('trunking-top', 'trunking', [0.86, 0.07, 0.09], [0, height - 0.09, -0.28]),
@@ -370,8 +516,10 @@ export function buildCellStatic(options: BuildOptions = {}): CellScene {
     { id: 'label-open', text: 'OpenBtn', anchor: [-0.34, 0.86, frontFace + 0.22] },
     { id: 'label-door', text: 'DoorOpenCmd', anchor: [0.0, apertureCentreY + 0.3, frontFace + 0.14] },
     { id: 'label-position', text: 'DoorPosition', anchor: [0.34, LOAD_PORT.shelfHeight + 0.12, frontFace + 0.2] },
-    { id: 'label-robot', text: 'RobotHome', anchor: [-halfWidth - 0.08, 1.55, -0.05] },
-    { id: 'label-transfer', text: 'TransferActive', anchor: [-halfWidth - 0.08, 1.25, -0.05] },
+    { id: 'label-robot', text: 'RobotStationCmd', anchor: [PORT_AT.x, WAFER_PLANE_Y + 0.16, PORT_AT.z - 0.04] },
+    { id: 'label-transfer', text: 'VacuumOk', anchor: [PIVOT.x + 0.18, WAFER_PLANE_Y + 0.10, PIVOT.z] },
+    { id: 'label-aligner', text: 'AlignerDone', anchor: [ALIGNER_AT.x, WAFER_PLANE_Y + 0.14, ALIGNER_AT.z] },
+    { id: 'label-valve', text: 'SlitValveCmd', anchor: [CHAMBER_AT.x + 0.2, WAFER_PLANE_Y + 0.12, CHAMBER.frontZ] },
     { id: 'label-carrier', text: 'CarrierPresent', anchor: [0.32, LOAD_PORT.shelfHeight + 0.42, frontFace + 0.24] },
     { id: 'label-handoff', text: 'COMPT', anchor: [-0.5, LOAD_PORT.shelfHeight + 0.5, frontFace + 0.26] },
   ]
@@ -440,11 +588,15 @@ export function buildOht(options: BuildOptions = {}): CellScene {
   return { parts, labels }
 }
 
-/** The whole scene: the tool, then the fab around it. */
+/** The whole scene: the tool, the fab around it, and whatever is moving. */
 export function buildCell(options: BuildOptions = {}): CellScene {
   const base = buildCellStatic(options)
   const oht = buildOht(options)
-  return { parts: [...base.parts, ...oht.parts], labels: [...base.labels, ...oht.labels] }
+  const transfer = buildTransfer(options)
+  return {
+    parts: [...base.parts, ...oht.parts, ...transfer.parts],
+    labels: [...base.labels, ...oht.labels, ...transfer.labels],
+  }
 }
 
 /** Tile lines on the floor, drawn as thin planes rather than a texture. */

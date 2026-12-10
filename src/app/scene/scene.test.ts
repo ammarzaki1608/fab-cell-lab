@@ -92,8 +92,10 @@ describe('The kit: geometry as data', () => {
       'OpenBtn',
       'DoorOpenCmd',
       'DoorPosition',
-      'RobotHome',
-      'TransferActive',
+      'RobotStationCmd',
+      'VacuumOk',
+      'AlignerDone',
+      'SlitValveCmd',
       'CarrierPresent',
       'COMPT',
       // The vehicle's own label comes last: fab infrastructure, not the tool.

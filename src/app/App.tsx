@@ -136,6 +136,18 @@ export default function App() {
     foup: station.foup,
     ...(Array.isArray(values.SlotMap) ? { slotMap: values.SlotMap as readonly boolean[] } : {}),
     mapDone: values.MapDone === true,
+    // Lab 6: wafers that are out of the carrier are drawn where they are, not in
+    // the stack — so the carrier cannot look like it still has all 25.
+    wafersAway: (values.VacuumOk === true ? 1 : 0) + (values.AlignerWaferPresent === true ? 1 : 0) + (values.ChamberWaferPresent === true ? 1 : 0),
+  }
+  const transfer = {
+    theta: numberAt('RobotTheta'),
+    radius: numberAt('RobotRadius'),
+    holding: values.VacuumOk === true,
+    alignerWafer: values.AlignerWaferPresent === true,
+    alignerAngle: numberAt('AlignerAngle'),
+    chamberWafer: values.ChamberWaferPresent === true,
+    slitOpen: numberAt('SlitValvePosition'),
   }
   const viewing = station.inspected !== null
 
@@ -243,7 +255,14 @@ export default function App() {
 
       <section className="pane pane--scene">
         <SceneBoundary>
-          <Scene doorOpen={doorOpen} oht={oht} presetId={preset} takeBack={takeBack} showLabels={showLabels} />
+          <Scene
+            doorOpen={doorOpen}
+            oht={oht}
+            transfer={transfer}
+            presetId={preset}
+            takeBack={takeBack}
+            showLabels={showLabels}
+          />
         </SceneBoundary>
         <div className="views">
           {CAMERA_PRESETS.map((candidate, index) => (

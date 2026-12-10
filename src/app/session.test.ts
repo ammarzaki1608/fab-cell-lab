@@ -167,6 +167,38 @@ describe('Session: replaying a failing Test Case in the visible Cell', () => {
   })
 })
 
+describe('Session: a replay waits on the Cell, not on the clock', () => {
+  const WAIT = [
+    { kind: 'set' as const, tag: 'OpenBtn', value: true },
+    { kind: 'when' as const, tag: 'DoorOpenSensor', value: true, timeoutMs: 2000, note: 'wait until the door is open' },
+    { kind: 'check' as const, label: 'then the door is open', expect: { kind: 'equals' as const, tag: 'DoorOpenSensor', value: true } },
+  ]
+
+  it('moves on the moment the Tag agrees, not after the whole budget', () => {
+    const session = start()
+    session.handle({ type: 'load', source: 'DoorOpenCmd := OpenBtn;' })
+    session.handle({ type: 'replay', caseTitle: 'case', steps: WAIT })
+
+    // The door takes 800 ms; the step's budget is 2000 ms.
+    for (let index = 0; index < 60; index += 1) session.tick(100)
+    expect(session.state.replay).toBeNull()
+    expect(session.state.snapshot.values.DoorOpenSensor).toBe(true)
+    expect(session.state.snapshot.simTimeMs).toBeLessThan(2000)
+  })
+
+  it('is stuck, not slow, when the Tag never agrees', () => {
+    const session = start()
+    session.handle({ type: 'load', source: 'DoorOpenCmd := FALSE;' })
+    session.handle({ type: 'replay', caseTitle: 'case', steps: WAIT })
+
+    // 120 ticks at a quarter speed is 3000 ms of Sim Time: past the 2000 ms budget.
+    for (let index = 0; index < 120; index += 1) session.tick(100)
+    expect(session.state.replay?.stuck).toBe(true)
+    expect(session.state.replay?.label).toBe('wait until the door is open')
+    expect(session.state.snapshot.simTimeMs).toBeGreaterThanOrEqual(2000)
+  })
+})
+
 describe('Session: a frozen replay shows the failure, not just the verdict', () => {
   it('runs the whole "must stay" window instead of stopping on the first bad Scan', () => {
     const session = start()

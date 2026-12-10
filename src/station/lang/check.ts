@@ -149,8 +149,11 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
   /**
    * Enumeration members, resolved globally: `Standby` is a name, not a Tag.
    *
-   * Two enums may not claim the same name, and no Tag may be called by one, or
-   * an expression could mean two things and the checker would have to guess.
+   * Two enums may share a member only when it means the same number in both — an
+   * alarm list and the state it mirrors, or a command Tag and the position
+   * feedback that answers it. A name that means two different numbers is an
+   * error, because an expression could then mean two things and the checker
+   * would have to guess. No Tag may be called by a member name either.
    */
   const enums = new Map<string, { readonly value: number; readonly owner: string }>()
   for (const tag of tags) {
@@ -159,12 +162,16 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
       const key = member.toUpperCase()
       const existing = enums.get(key)
       if (existing) {
-        diagnostics.push({
-          line: 1,
-          column: 1,
-          length: 1,
-          message: `'${member}' is a member of both '${existing.owner}' and '${tag.name}'. Enumeration members share one namespace: give it a name of its own.`,
-        })
+        // The same name at the same number is the same place, and saying so in
+        // two Tags is how this engine spells one shared type.
+        if (existing.value !== index) {
+          diagnostics.push({
+            line: 1,
+            column: 1,
+            length: 1,
+            message: `'${member}' is ${existing.value} in '${existing.owner}' and ${index} in '${tag.name}'. Two enumerations may share a member only when it means the same number in both.`,
+          })
+        }
         return
       }
       if (byName.has(key)) {

@@ -20,6 +20,7 @@ interface MapperConfigLike {
   readonly kind: string
   readonly slots?: readonly number[]
   readonly skewedCarrierSlot?: number | null
+  readonly portWafers?: number
 }
 
 const mapperOf = (cell: CellConfig): MapperConfigLike | undefined =>
@@ -44,8 +45,13 @@ export function withFoup(cell: CellConfig, content: FoupContent | null): CellCon
     ...cell,
     mechanisms: cell.mechanisms.map((mechanism) => {
       const config = mechanism as MapperConfigLike
-      if (config.kind !== 'foupMapper') return mechanism
-      return { ...config, slots: content.slots, skewedCarrierSlot: content.skewed ?? null }
+      if (config.kind === 'foupMapper') {
+        return { ...config, slots: content.slots, skewedCarrierSlot: content.skewed ?? null }
+      }
+      // The robot that picks from the carrier has to agree with the mapper about
+      // what is in it, or a Case with an empty FOUP would hand it a wafer anyway.
+      if (config.kind === 'waferTransfer') return { ...config, portWafers: content.slots.length }
+      return mechanism
     }),
   }
 }

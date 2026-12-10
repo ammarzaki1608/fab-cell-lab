@@ -59,21 +59,28 @@ export function createSession(station: Station): Session {
           stuck: replay.stuck,
         }
 
+  /**
+   * How long a step may take before the replay calls it stuck.
+   *
+   * Every step that waits for something has a deadline, or a replay of a Case
+   * that never gets there would sit at that step forever looking busy.
+   */
+  const waitOf = (step: LabStep): number => {
+    if (step.kind === 'advance') return step.ms
+    if (step.kind === 'when') return step.timeoutMs
+    if (step.kind !== 'check') return 0
+    const expect = step.expect
+    if (expect.kind === 'becomes') return expect.withinMs
+    if (expect.kind === 'stays' || expect.kind === 'neverWhile') return expect.forMs
+    return 0
+  }
+
   /** Enter the step at `index`, loading its wait budget. */
   const enterStep = (state: Replay): void => {
     const step = state.steps[state.index]
     state.label = step === undefined ? null : step.kind === 'check' ? step.label : (step.note ?? state.label)
     if (step === undefined) return
-    state.waitMs =
-      step.kind === 'advance'
-        ? step.ms
-        : step.kind === 'check'
-          ? step.expect.kind === 'becomes'
-            ? step.expect.withinMs
-            : step.expect.kind === 'stays'
-              ? step.expect.forMs
-              : 0
-          : 0
+    state.waitMs = waitOf(step)
     // A set is immediate: apply it on entry, then move on. Forced, not written:
     // the Grader forces too, so what the learner watches is what was graded.
     if (step.kind === 'set') {
@@ -153,6 +160,21 @@ export function createSession(station: Station): Session {
         if (state.stuck) return
         if (state.index < state.steps.length) return
         enterStep(state)
+        return
+      }
+
+      if (current.kind === 'when') {
+        // A "wait until" step is satisfied the moment the Cell agrees, and is a
+        // failure — not a slow step — if it never does.
+        if (same(station.read(current.tag), current.value)) {
+          state.index += 1
+          enterStep(state)
+          return
+        }
+        if (state.waitMs <= 0) {
+          state.stuck = true
+          running = false
+        }
         return
       }
 

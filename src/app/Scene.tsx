@@ -9,6 +9,7 @@ import { createRig, poseOf } from './scene/cameraRig'
 import { LOAD_PORT } from './scene/dimensions'
 import { MATERIALS, type MaterialDef } from './scene/materials'
 import { buildCellStatic, buildOht, floorGrid, splitMoving, type Part, type SceneLabel } from './scene/parts'
+import { buildTransfer } from './scene/transfer'
 import { createFollower } from './scene/smoothing'
 
 /** Prints text into a texture, so a decal costs 2 triangles instead of a font. */
@@ -80,11 +81,13 @@ function CellBody({
   dockPosition,
   clampPosition,
   oht,
+  transfer,
 }: {
   doorOpen: number
   dockPosition: number
   clampPosition: number
   oht: { parts: readonly Part[] }
+  transfer: { parts: readonly Part[] }
 }) {
   // The door is built at rest and translated by the render loop below; the slow
   // mechanisms are placed from their Tags, so their parts are rebuilt instead.
@@ -122,6 +125,9 @@ function CellBody({
         ))}
       </group>
       {oht.parts.map((part) => (
+        <PartMesh key={part.id} part={part} />
+      ))}
+      {transfer.parts.map((part) => (
         <PartMesh key={part.id} part={part} />
       ))}
     </group>
@@ -243,18 +249,42 @@ export interface OhtState {
   readonly slotMap?: readonly boolean[]
   /** True once the Program says the sweep finished. */
   readonly mapDone?: boolean
+  /** How many of the carrier's wafers are out of it: on the blade, chuck or chamber. */
+  readonly wafersAway?: number
+}
+
+/** The transfer module's telemetry, straight from the Tag table. */
+export interface TransferTelemetry {
+  readonly theta: number
+  readonly radius: number
+  readonly holding: boolean
+  readonly alignerWafer: boolean
+  readonly alignerAngle: number
+  readonly chamberWafer: boolean
+  readonly slitOpen: number
 }
 
 export interface SceneProps {
   doorOpen: number
   oht?: OhtState
+  transfer?: TransferTelemetry
   presetId: CameraPreset['id']
   /** Bumped whenever the user asks for a view, so repeats re-frame. */
   takeBack?: number
   showLabels: boolean
 }
 
-export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: SceneProps) {
+const STILL_TRANSFER: TransferTelemetry = {
+  theta: 0,
+  radius: 0.22,
+  holding: false,
+  alignerWafer: false,
+  alignerAngle: 0,
+  chamberWafer: false,
+  slitOpen: 0,
+}
+
+export function Scene({ doorOpen, oht, transfer, presetId, takeBack = 0, showLabels }: SceneProps) {
   const preset = useMemo(() => findPreset(presetId), [presetId])
   const still: OhtState = oht ?? { vehiclePosition: 0, hoistPosition: 0, carrierOnPort: false, carrierOnVehicle: false }
   const {
@@ -267,6 +297,7 @@ export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: Sce
     foup = null,
     slotMap,
     mapDone = false,
+    wafersAway = 0,
   } = still
   const base = useMemo(() => buildCellStatic().labels, [])
   // Only the vehicle moves, so only its parts are rebuilt when telemetry changes.
@@ -281,9 +312,24 @@ export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: Sce
         clampPosition,
         foup,
         mapDone,
+        wafersAway,
         ...(slotMap === undefined ? {} : { slotMap }),
       }),
-    [vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition, foup, slotMap, mapDone],
+    [vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition, foup, slotMap, mapDone, wafersAway],
+  )
+  const arm = transfer ?? STILL_TRANSFER
+  const movingArm = useMemo(
+    () =>
+      buildTransfer({
+        robotTheta: arm.theta,
+        robotRadius: arm.radius,
+        holding: arm.holding,
+        alignerWafer: arm.alignerWafer,
+        alignerAngle: arm.alignerAngle,
+        chamberWafer: arm.chamberWafer,
+        slitOpen: arm.slitOpen,
+      }),
+    [arm.theta, arm.radius, arm.holding, arm.alignerWafer, arm.alignerAngle, arm.chamberWafer, arm.slitOpen],
   )
   const labels = useMemo(() => [...base, ...moving.labels], [base, moving])
 
@@ -302,7 +348,13 @@ export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: Sce
       <color attach="background" args={['#10141a']} />
       <fog attach="fog" args={['#10141a', 6, 14]} />
       <Studio />
-      <CellBody doorOpen={doorOpen} dockPosition={dockPosition} clampPosition={clampPosition} oht={moving} />
+      <CellBody
+        doorOpen={doorOpen}
+        dockPosition={dockPosition}
+        clampPosition={clampPosition}
+        oht={moving}
+        transfer={movingArm}
+      />
       <TagLabels labels={labels} visible={showLabels} />
       <CameraRig preset={preset} takeBack={takeBack} />
     </Canvas>

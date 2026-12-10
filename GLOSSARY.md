@@ -155,8 +155,67 @@ A check of the form "never *this*, while *that*" (`neverWhile`) over a window. T
 _Avoid_: ordering check, sequence assertion
 
 **Slit Valve**:
-The gate between the **EFEM**-side transfer area and the **Process Chamber**.
+The gate between the **EFEM**-side transfer area and the **Process Chamber**. It
+opens onto a horizontal slit about 60 mm tall — a wafer passes through edge-on,
+which is why the opening is wide and thin — and it is the only way in or out.
 _Avoid_: door, gate valve
+
+**Transfer Robot**:
+The two-axis arm inside the **EFEM** that carries one wafer between the **Load
+Port**, the **Aligner** and the **Process Chamber**. Two Servo axes, not a set of
+stops: a bearing and an extension.
+_Avoid_: robot (alone), handler, manipulator
+
+**Robot Station**:
+One place the **Transfer Robot** is taught to reach — `Home`, `LoadPort`,
+`Aligner`, `Chamber`. A **Program** commands a station by name and the Cell
+reports which station the arm is actually at.
+_Avoid_: position, waypoint, location
+
+**Servo Axis**:
+One closed-loop motor holding a commanded position. The **Transfer Robot** has
+two: `RobotTheta` (the bearing) and `RobotRadius` (the extension). A servo axis
+reports where it *is*, which is not where it was told to go.
+_Avoid_: joint, angle
+
+**Blade**:
+The flat End Effector at the end of the **Transfer Robot** that a wafer sits on.
+_Avoid_: fork, paddle, end effector (that is the whole gripper)
+
+**Vacuum Gripper**:
+A pad that holds a wafer by pumping the volume between pad and wafer down to
+vacuum. It grips the wafer's back face, so it can only pick from a face nothing
+else is touching.
+_Avoid_: suction cup, chuck (that is the **Aligner**'s)
+
+**Vacuum Ok**:
+The switch that says vacuum is being held *with a wafer on the blade*. Written
+250 ms after the command and read back by the mechanism, so it is a fact and not
+an intention — the difference between `VacuumCmd` and a gripped wafer.
+_Avoid_: vacuum sensor, grip signal
+
+**Aligner**:
+The chuck that spins a wafer to find its **Notch** and rotates it to a fixed
+angle before the wafer goes into the chamber.
+_Avoid_: orienter, prealigner
+
+**Notch**:
+The small flat-or-V cut in a 300 mm wafer's edge that the **Aligner** looks for.
+It is the only feature that says which way round the wafer is.
+_Avoid_: flat (a 200 mm wafer has a flat, not a notch)
+
+**Pick and Place**:
+Taking a wafer from one place and setting it down in another. Each half is
+confirmed by its own sensor: the grip by **Vacuum Ok**, the release by the
+receiving station's presence switch.
+_Avoid_: transfer (that is the whole job), move
+
+**Blocked Move**:
+A motion the mechanism refuses to start or continue because an **Interlock** is
+not satisfied — here the arm into a shut **Slit Valve**. Real hardware would
+crash; the simulator stalls the axis, raises its Tag and lets the **Program**
+decide.
+_Avoid_: jam (a jam is a stall with no cause the controller knows), collision
 
 **E10 State**:
 The equipment's state in the SEMI E10 vocabulary: Productive, Standby, Engineering, Scheduled Downtime, Unscheduled Downtime, Non-Scheduled.

@@ -135,6 +135,39 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
         continue
       }
 
+      case 'when': {
+        const scans = Math.max(1, Math.round(step.timeoutMs / scanPeriod))
+        let reached = false
+        for (let index = 0; index < scans; index += 1) {
+          if (same(station.read(step.tag), step.value)) {
+            reached = true
+            break
+          }
+          station.step(1)
+        }
+        if (!reached && same(station.read(step.tag), step.value)) reached = true
+        const faulted = faultResult()
+        if (faulted) return faulted
+        if (!reached) {
+          return {
+            id: testCase.id,
+            title: testCase.title,
+            passed: false,
+            scans: station.scanCount(),
+            failure: {
+              caseId: testCase.id,
+              scan: station.scanCount(),
+              simTimeMs: station.simTimeMs(),
+              tag: step.tag,
+              expected: render(step.value),
+              actual: render(station.read(step.tag)),
+              message: `${step.note ?? `waiting for ${step.tag}`} — it never came within ${step.timeoutMs} ms`,
+            },
+          }
+        }
+        continue
+      }
+
       case 'check': {
         const expect = step.expect
 

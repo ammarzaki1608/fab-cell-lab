@@ -292,12 +292,12 @@ END_CASE;`)
     expect(diagnostic?.message).toContain('Standby')
   })
 
-  it('refuses two enums that claim the same member name, and names both', () => {
+  it('refuses one member name that means two different numbers, and names both', () => {
     const clash: CellConfig = {
       name: 'clash',
       tags: [
         { name: 'A', type: 'INT', direction: 'output', enum: ['Idle', 'Busy'] },
-        { name: 'B', type: 'INT', direction: 'output', enum: ['Idle', 'Done'] },
+        { name: 'B', type: 'INT', direction: 'output', enum: ['Busy', 'Done'] },
       ],
       mechanisms: [],
       scanPeriodMs: 10,
@@ -306,10 +306,29 @@ END_CASE;`)
     const result = createStation(clash).load('A := Idle;')
     if (result.ok) throw new Error('expected the duplicate member to be refused')
     const message = result.diagnostics.map((d) => d.message).join(' ')
-    // 'Idle := 0' twice makes every later use a guess, so it is refused at load.
-    expect(message).toContain('Idle')
+    // 'Busy' is 1 in A and 0 in B: a name that means one thing here and another
+    // there, so the checker refuses it rather than guessing.
+    expect(message).toContain('Busy')
     expect(message).toContain('A')
     expect(message).toContain('B')
+  })
+
+  it('lets two Tags declare the same places, because a shared set is one set', () => {
+    const places: CellConfig = {
+      name: 'places',
+      tags: [
+        { name: 'Cmd', type: 'INT', direction: 'output', enum: ['Home', 'Port'] },
+        { name: 'At', type: 'INT', direction: 'input', enum: ['Home', 'Port'] },
+      ],
+      mechanisms: [],
+      scanPeriodMs: 10,
+      substepMs: 1,
+    }
+    const station = createStation(places)
+    const loaded = station.load('Cmd := Port;')
+    if (!loaded.ok) throw new Error(loaded.diagnostics.map((d) => d.message).join(' '))
+    station.step(1)
+    expect(station.read('Cmd')).toBe(1)
   })
 
   it('refuses a Tag that has the same name as an enum member', () => {
