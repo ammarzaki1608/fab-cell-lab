@@ -8,13 +8,12 @@ export interface LabPanelProps {
   readonly onPassed: (ids: readonly string[]) => void
   readonly onReplay: (testCase: LabCase) => void
   readonly onLoadStarting: () => void
-  readonly onLoadReference: () => void
+  readonly onWatchReference: () => void
 }
 
 export function LabPanel(props: LabPanelProps) {
-  const { lab, source, passedIds, onPassed, onReplay, onLoadStarting, onLoadReference } = props
+  const { lab, source, passedIds, onPassed, onReplay, onLoadStarting, onWatchReference } = props
   const [grade, setGrade] = useState<LabGrade | null>(null)
-  const [revealed, setRevealed] = useState(false)
 
   const run = () => {
     const result = gradeLab(lab, source)
@@ -43,17 +42,16 @@ export function LabPanel(props: LabPanelProps) {
           Run Autograder
         </button>
         <button onClick={onLoadStarting}>Starting Program</button>
-        {(grade?.passed || passedIds.length === lab.cases.length) && !revealed && (
-          <button
-            onClick={() => {
-              setRevealed(true)
-              onLoadReference()
-            }}
-          >
-            Show reference solution
-          </button>
-        )}
+        <button className="lab__watch" onClick={onWatchReference}>
+          Watch the reference run
+        </button>
       </div>
+      {lab.cases[0] !== undefined && (
+        <p className="lab__hint">
+          New here? <strong>Watch the reference run</strong> loads the worked solution and plays{' '}
+          <em>{lab.cases[0].title}</em> in the 3D view at quarter speed.
+        </p>
+      )}
 
       {grade && (
         <div className="grade" aria-live="polite">

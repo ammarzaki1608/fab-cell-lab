@@ -239,8 +239,10 @@ export function createSession(station: Station): Session {
             violated: false,
           }
           running = false
-          // Replay runs on a slowed clock: the point is to watch the door move.
-          speed = 0.25
+          // Replay runs on a slowed clock: the point is to watch the machine
+          // move. Grading replays want detail; the reference demo wants a
+          // whole transfer to fit in one coffee-break's patience.
+          speed = message.speed ?? 0.25
           // The Case's own carrier, or the replay shows a different FOUP.
           station.useFoup(message.foup ?? null)
           station.reset()

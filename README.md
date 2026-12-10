@@ -4,6 +4,11 @@ An interactive 3D lab for learning PLC and SCADA programming on a simulated 300 
 
 Live: https://ammarzaki1608.github.io/fab-cell-lab/
 
+**Just looking?** Open the link, pick a Lab, and press **Watch the reference run**. It loads the
+worked solution and plays the Lab's first Test Case through the 3D Cell at half speed — an arm
+carrying a wafer through a slit valve, an overhead vehicle setting a carrier down, a tool coming
+up in Standby — with the Structured Text that drives it in the editor beside it.
+
 > This is a simulator. It teaches control logic. It does not model wiring, hardware configuration, networks or real CPU timing — don't commission from it.
 
 ## What exists today

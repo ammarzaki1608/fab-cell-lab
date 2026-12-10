@@ -108,6 +108,22 @@ export default function App() {
     station.startReplay(testCase.title, testCase.steps, testCase.foup ?? null)
   }
 
+  /**
+   * Show the reference at work, without asking the learner to write it first.
+   *
+   * The demo is the Lab's first Case played through the Cell at a quarter
+   * speed: the same replay the Grader offers on a failure, but with a Program
+   * that passes. The editor gets the reference too — watching a machine move
+   * without the code beside it teaches nothing.
+   */
+  const watchReference = () => {
+    const demo = LAB.cases[0]
+    if (demo === undefined) return
+    setSource(LAB.reference)
+    station.load(LAB.reference)
+    station.startReplay(demo.title, demo.steps, demo.foup ?? null, 0.5)
+  }
+
   // The editor checks the Program as it is typed, with the same checker the
   // Station runs — so nothing loads that the learner has not already seen fail.
   useEffect(() => {
@@ -210,7 +226,7 @@ export default function App() {
           onPassed={setPassedIds}
           onReplay={replayCase}
           onLoadStarting={() => setSource(LAB.starting)}
-          onLoadReference={() => setSource(LAB.reference)}
+          onWatchReference={watchReference}
         />
         <Editor source={source} diagnostics={liveDiagnostics} onChange={setSource} onLoad={() => station.load(source)} />
         <div className="controls">

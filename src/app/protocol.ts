@@ -15,6 +15,8 @@ export type ClientMessage =
       readonly caseTitle: string
       readonly steps: readonly LabStep[]
       readonly foup?: FoupContent | null
+      /** How much slower than real Sim Time to play it. Defaults to a quarter. */
+      readonly speed?: number
     }
 
 export interface ReplayStatus {

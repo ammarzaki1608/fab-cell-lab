@@ -65,8 +65,12 @@ export function useStation() {
       inspect: (scan: number) => send({ type: 'inspect', scan }),
       clearInspection: () => setInspected(null),
       reset: () => send({ type: 'reset' }),
-      startReplay: (caseTitle: string, steps: readonly LabStep[], foup: FoupContent | null = null) =>
-        send({ type: 'replay', caseTitle, steps, foup }),
+      startReplay: (
+        caseTitle: string,
+        steps: readonly LabStep[],
+        foup: FoupContent | null = null,
+        speed?: number,
+      ) => send({ type: 'replay', caseTitle, steps, foup, ...(speed === undefined ? {} : { speed }) }),
     }),
     [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, replay, foup, send],
   )
