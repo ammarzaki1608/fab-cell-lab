@@ -190,11 +190,14 @@ export function createWaferTransfer(config: WaferTransferConfig): Mechanism {
       const target = commanded >= 0 && commanded < config.stations.length ? commanded : HOME
       const valveOpen = io.read(config.slitValveOpenTag) === true
 
-      // --- The slit valve is the only way into the chamber ------------------
-      // The arm does not move through a shut gate. A real tool would have
-      // crashed; the simulator stalls the arm and says so, which is kinder and
-      // just as unambiguous.
-      const blocked = target === chamberIndex && at !== chamberIndex && !valveOpen
+      // --- The slit valve is the only way in, and the only way out ----------
+      // The arm does not move through a shut gate in either direction. A real
+      // tool would have crashed; the simulator stalls the arm and says so,
+      // which is kinder and just as unambiguous. Shutting the gate on a full
+      // arm is the worse half of this: the wafer would be dragged out through
+      // a wall, and nothing else in the Cell would notice.
+      const crossingGate = (target === chamberIndex) !== (at === chamberIndex)
+      const blocked = crossingGate && !valveOpen
       io.write(config.blockedTag, blocked)
 
       if (blocked) {

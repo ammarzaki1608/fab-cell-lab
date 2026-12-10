@@ -130,6 +130,29 @@ describe('the transfer robot', () => {
     expect(station.read('RobotAtStation')).toBe(index('Chamber'))
   })
 
+  it('will not move out of the chamber through a shut slit valve either', () => {
+    const station = stationOf()
+    station.setInput('SlitValveCmd', true)
+    station.advanceByMs(700)
+    goTo(station, 'Chamber')
+    expect(station.read('RobotAtStation')).toBe(index('Chamber'))
+
+    // Shut the gate on the arm: the way in is the way out, so the retreat
+    // stalls instead of dragging whatever it holds through the chamber wall.
+    station.setInput('SlitValveCmd', false)
+    station.setInput('RobotStationCmd', index('Home'))
+    station.advanceByMs(800)
+    expect(station.read('SlitValveOpenSensor')).toBe(false)
+    expect(station.read('RobotBlocked')).toBe(true)
+    expect(station.read('RobotAtStation')).toBe(index('Chamber'))
+
+    station.setInput('SlitValveCmd', true)
+    station.advanceByMs(700)
+    expect(station.read('RobotBlocked')).toBe(false)
+    station.advanceByMs(1500)
+    expect(station.read('RobotAtStation')).toBe(index('Home'))
+  })
+
   it('drops a wafer whose vacuum switch stops reading vacuum', () => {
     const station = stationOf()
     goTo(station, 'LoadPort')

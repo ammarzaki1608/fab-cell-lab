@@ -98,6 +98,19 @@ real robot would have crashed into it; the simulator stalls, which is kinder and
 teaches the same lesson. `RobotBlocked` is also a fault: the arm being pressed
 against a closed gate is the *sequence* telling you its order was wrong.
 
+The same rule holds on the way out. Closing the gate while the arm is still at
+the chamber stalls the retreat too — otherwise a Program could shut the door on a
+full arm and drag the wafer out through the wall, and nothing in the Cell would
+say a word. The gate is the only way in *and* the only way out; blocked is
+blocked, whichever direction you meant to go.
+
+`RobotBlocked` is not latched: it is written every Scan from the state of the
+arm and the gate, so opening the valve clears it by itself and the move resumes
+from exactly where it stopped. That is deliberate — a stall the Program can
+recover from by fixing its condition teaches more than a fault that needs a
+reset. A Program that would rather stop than wait turns it into a latched fault
+with one line, which is what the Lab 6 reference does.
+
 The gate has to close before the arm can leave, too — in the other direction. The
 reference pulls the arm back out to the aligner station *first*, and shuts the
 valve in the next step:

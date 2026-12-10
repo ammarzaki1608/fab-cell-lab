@@ -1,0 +1,157 @@
+(* Lab 6: carrier to aligner to chamber, and back to the carrier.
+
+   Two habits make this work. Every command is dropped at the top of the Scan and
+   re-asserted by whichever step needs it, so no step can inherit the last one.
+   And every move is confirmed by a sensor: RobotInPosition for the arm, VacuumOk
+   for the grip, the chuck and the chamber for the wafer itself. *)
+VAR
+  PickTimer : TON;
+  AlignerGripTimer : TON;
+  ChamberGripTimer : TON;
+END_VAR
+
+(* Nothing is commanded unless a step below commands it. *)
+SlitValveCmd := FALSE;
+RobotStationCmd := Home;
+VacuumCmd := FALSE;
+AlignerStart := FALSE;
+
+(* A dropped wafer latches an alarm: it is on the floor, not in the tool. *)
+IF WaferLost THEN
+  VacuumAlarm := TRUE;
+END_IF;
+
+(* Two kinds of fault. An alarm is one. The other is the arm pressed against a
+   shut slit valve, which is the sequence telling you its order was wrong. *)
+IF VacuumAlarm OR RobotBlocked THEN
+  TransferFault := TRUE;
+END_IF;
+
+(* One watchdog per grip: a vacuum that never comes up is a missed pick, or a
+   valve with no air. Only the live step's timer runs. *)
+PickTimer(IN := TransferStep = 20, PT := T#2s);
+AlignerGripTimer(IN := TransferStep = 60, PT := T#2s);
+ChamberGripTimer(IN := TransferStep = 100, PT := T#2s);
+IF PickTimer.Q OR AlignerGripTimer.Q OR ChamberGripTimer.Q THEN
+  TransferFault := TRUE;
+END_IF;
+
+IF TransferFault THEN
+  TransferStep := 180;
+END_IF;
+
+CASE TransferStep OF
+  0: (* Idle. Nothing is in flight until someone asks for a transfer. *)
+    TransferDone := FALSE;
+    IF TransferStart THEN
+      TransferStep := 10;
+    END_IF;
+
+  10: (* Face the carrier *)
+    RobotStationCmd := LoadPort;
+    IF RobotInPosition AND RobotAtStation = LoadPort THEN
+      TransferStep := 20;
+    END_IF;
+
+  20: (* Take a wafer. The switch decides, not the command. *)
+    RobotStationCmd := LoadPort;
+    VacuumCmd := TRUE;
+    IF VacuumOk THEN
+      TransferStep := 30;
+    END_IF;
+
+  30: (* Carry it to the aligner *)
+    RobotStationCmd := Aligner;
+    VacuumCmd := TRUE;
+    IF RobotInPosition AND RobotAtStation = Aligner THEN
+      TransferStep := 40;
+    END_IF;
+
+  40: (* Set it on the chuck *)
+    RobotStationCmd := Aligner;
+    IF AlignerWaferPresent THEN
+      TransferStep := 50;
+    END_IF;
+
+  50: (* Align it. The chuck owns the wafer now; the arm does not move. *)
+    RobotStationCmd := Aligner;
+    AlignerStart := TRUE;
+    IF AlignerDone THEN
+      TransferStep := 60;
+    END_IF;
+
+  60: (* Take it back, now aligned *)
+    RobotStationCmd := Aligner;
+    VacuumCmd := TRUE;
+    IF VacuumOk THEN
+      TransferStep := 70;
+    END_IF;
+
+  70: (* Open the gate — and wait for it. The valve is not a suggestion. *)
+    RobotStationCmd := Aligner;
+    VacuumCmd := TRUE;
+    SlitValveCmd := TRUE;
+    IF SlitValveOpenSensor THEN
+      TransferStep := 80;
+    END_IF;
+
+  80: (* Into the chamber *)
+    RobotStationCmd := Chamber;
+    VacuumCmd := TRUE;
+    SlitValveCmd := TRUE;
+    IF RobotInPosition AND RobotAtStation = Chamber THEN
+      TransferStep := 90;
+    END_IF;
+
+  90: (* Let go: the chamber has it *)
+    RobotStationCmd := Chamber;
+    SlitValveCmd := TRUE;
+    IF ChamberWaferPresent THEN
+      TransferStep := 100;
+    END_IF;
+
+  100: (* Take it back out. A real tool would process it first. *)
+    RobotStationCmd := Chamber;
+    VacuumCmd := TRUE;
+    SlitValveCmd := TRUE;
+    IF VacuumOk THEN
+      TransferStep := 110;
+    END_IF;
+
+  110: (* Out of the chamber before the gate moves *)
+    RobotStationCmd := Aligner;
+    VacuumCmd := TRUE;
+    SlitValveCmd := TRUE;
+    IF RobotInPosition AND RobotAtStation = Aligner THEN
+      TransferStep := 120;
+    END_IF;
+
+  120: (* Now the gate can shut *)
+    RobotStationCmd := Aligner;
+    VacuumCmd := TRUE;
+    IF SlitValveClosedSensor THEN
+      TransferStep := 130;
+    END_IF;
+
+  130: (* Back to the carrier *)
+    RobotStationCmd := LoadPort;
+    VacuumCmd := TRUE;
+    IF RobotInPosition AND RobotAtStation = LoadPort THEN
+      TransferStep := 140;
+    END_IF;
+
+  140: (* Put it back. The vacuum is already dropped: releasing is the default. *)
+    RobotStationCmd := LoadPort;
+    IF NOT VacuumOk THEN
+      TransferStep := 150;
+    END_IF;
+
+  150: (* Done. A second transfer needs a second press. *)
+    TransferDone := TRUE;
+    IF NOT TransferStart THEN
+      TransferStep := 0;
+    END_IF;
+
+  180: (* Faulted: every command above is dropped and nothing moves. *)
+    TransferStep := 180;
+END_CASE;
