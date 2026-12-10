@@ -7,8 +7,9 @@ Station seam: Program text in, Sim Time advanced, instance members out.
 **Honest status.** These behaviours are derived from IEC 61131-3 Part 2 and from
 how MATIEC (the compiler behind OpenPLC, Beremiz and PLCverif) generates block
 code. They have **not** yet been executed side by side with an OpenPLC runtime —
-that run needs a real PLC runtime binary and is tracked as follow-up work in
-ticket 08. Where our behaviour knowingly differs, the row says so.
+that run needs a real PLC runtime binary, and this sandbox has none. The item
+stays open and is described at the end of this page. Where our behaviour
+knowingly differs, the row says so.
 
 ## Parameter names
 
@@ -91,11 +92,31 @@ Rules the tests enforce:
 
 | Area | IEC | This engine | Why |
 |---|---|---|---|
-| Instance declaration | Inside `VAR … END_VAR` with a `VAR_INPUT`/`VAR_OUTPUT` split per block type | One flat `VAR` block listing instances | No user-defined blocks yet (ticket 07); flat is enough to teach instance identity |
+| Instance declaration | Inside `VAR … END_VAR` with a `VAR_INPUT`/`VAR_OUTPUT` split per block type | One flat `VAR` block listing instances | No user-defined blocks yet; flat is enough to teach instance identity |
 | Uncalled instance | Not executed | Not executed | Same |
 | `TON` first Scan | `ET` starts at 0 on the Scan `IN` rises | The Scan that sees `IN` TRUE already counts its period | The Station's Scan *is* the elapsed step; a 10 ms Scan that observed a rising edge has already taken 10 ms |
 | Time base | Task interval | `scanPeriodMs` | One task, one interval |
 
 The `TON` row is the one that would show up in a side-by-side diff with OpenPLC
-by up to one Scan period. It is recorded here rather than hidden, and ticket 08
-cross-checks it against a real runtime.
+by up to one Scan period. It is recorded here rather than hidden.
+
+## Open item: the runtime cross-check
+
+Not done, and this page should not imply otherwise. To close it you need a real
+IEC 61131-3 runtime on the same input — MATIEC compiling a Program, or OpenPLC's
+runtime executing it — and a diff of the Tag trace against this engine's.
+
+What to compare, in the order the differences would show up:
+
+1. **`TON` at a Scan boundary.** Drive `IN` TRUE and watch the Scan on which `Q`
+   rises. This engine already counts the period of the Scan that saw the edge, so
+   it is up to 10 ms early against a runtime that starts `ET` at 0.
+2. **`TOF` and `TP` the same way.** Same one-Scan question, opposite direction.
+3. **`CTU` on a `PV` change.** Whether the counter re-evaluates when `PV` drops
+   below `CV` without a new count.
+4. **`R_TRIG` across an un-called instance.** One Scan called, one not, one
+   called: does `M` hold the pre-gap input?
+
+Everything else on this page is a transcription of the standard with a test on it;
+these four are the behaviours where a real compiler and a clean-room
+reimplementation legitimately differ.
