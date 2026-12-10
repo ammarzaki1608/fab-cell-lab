@@ -1,3 +1,4 @@
+import type { FoupContent } from '../../station'
 import { CELL, CELL_ENVELOPE, FLOOR, FOUP, LOAD_PORT, OHT } from './dimensions'
 import type { MaterialId } from './materials'
 
@@ -78,6 +79,15 @@ export interface BuildOptions {
   readonly carrierOnPort?: boolean
   /** A FOUP is hanging on the vehicle's hoist. */
   readonly carrierOnVehicle?: boolean
+  /**
+   * What is physically inside the carrier. The renderer draws it and a Program
+   * cannot read it — that asymmetry is Lab 4.
+   */
+  readonly foup?: FoupContent | null
+  /** The map the Program has written, in Tag order: index 0 is slot 1. */
+  readonly slotMap?: readonly boolean[]
+  /** The Program says the sweep finished, so the map is worth showing. */
+  readonly mapDone?: boolean
 }
 
 /** Where the OHT is, in metres: the tag values mapped onto the rail. */
@@ -162,6 +172,52 @@ const plane = (
   shadow: ShadowMode = 'receive',
   text?: string,
 ): Part => ({ id, material, shape: { kind: 'plane', width, height }, position, rotation, shadow, ...(text ? { text } : {}) })
+
+const disc = (id: string, material: MaterialId, radius: number, height: number, position: Vec3): Part => ({
+  id,
+  material,
+  shape: { kind: 'cylinder', radius, height, segments: 48 },
+  position,
+  shadow: 'cast',
+})
+
+/** Height of one slot above the carrier's own bottom face. */
+const slotHeight = (slot: number): number => FOUP.firstSlotY + (slot - 1) * FOUP.slotPitch
+
+/**
+ * A carrier and the wafers inside it.
+ *
+ * The wafers are drawn whether or not the Program has mapped them — they are
+ * physically there either way — and the map only decides how they *look*. That is
+ * the point of the Lab in one line: the sensor does not create the wafers.
+ */
+function foupKit(
+  shellId: string,
+  baseId: string,
+  at: { readonly x: number; readonly z: number; readonly baseY: number },
+  options: BuildOptions,
+  ambient = false,
+): Part[] {
+  const { foup = null, slotMap = [], mapDone = false } = options
+  const wrap = (part: Part): Part => (ambient ? { ...part, ambient: true } : part)
+  const parts: Part[] = [
+    wrap(box(shellId, 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [at.x, at.baseY + FOUP.height / 2, at.z], 'cast')),
+    wrap(box(baseId, 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [at.x, at.baseY + 0.02, at.z])),
+  ]
+  if (foup === null) return parts
+
+  for (const slot of foup.slots) {
+    if (slot < 1 || slot > FOUP.slotCount) continue
+    const mapped = mapDone && slotMap[slot - 1] === true
+    const wafer = disc(`wafer-${slot}`, mapped ? 'waferMapped' : 'wafer', FOUP.waferDiameter / 2, FOUP.waferThickness, [
+      at.x,
+      at.baseY + slotHeight(slot),
+      at.z,
+    ])
+    parts.push(wrap(slot === foup.skewed ? { ...wafer, rotation: [0.1, 0, 0] as Vec3 } : wafer))
+  }
+  return parts
+}
 
 /** How far the dock plate has carried the carrier in, in metres. */
 export function dockOffset(options: BuildOptions): number {
@@ -367,19 +423,13 @@ export function buildOht(options: BuildOptions = {}): CellScene {
   if (carrierOnVehicle) {
     // Hanging on the hoist: the same FOUP, at whatever height the hoist is at.
     // Cargo travels with the vehicle, so it may sit over the rail, not the Cell.
-    parts.push(
-      { ...box('foup-on-vehicle', 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [vehicleX, foupY + FOUP.height / 2, portZ], 'cast'), ambient: true },
-      { ...box('foup-base-vehicle', 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [vehicleX, foupY + 0.02, portZ]), ambient: true },
-    )
+    parts.push(...foupKit('foup-on-vehicle', 'foup-base-vehicle', { x: vehicleX, z: portZ, baseY: foupY }, options, true))
   }
   if (carrierOnPort) {
     // Set down: standing on the shelf, which is a fixed height, not the hoist's
     // — and carried in with the dock plate, which is not fixed.
     const dockedZ = portZ - dockOffset(options)
-    parts.push(
-      box('foup-on-port', 'foupShell', [FOUP.width, FOUP.height, FOUP.depth], [0, OHT.carryDownY + FOUP.height / 2, dockedZ], 'cast'),
-      box('foup-base-port', 'foupBase', [FOUP.width - 0.02, 0.04, FOUP.depth - 0.02], [0, OHT.carryDownY + 0.02, dockedZ]),
-    )
+    parts.push(...foupKit('foup-on-port', 'foup-base-port', { x: 0, z: dockedZ, baseY: OHT.carryDownY }, options))
   }
 
   const labels: SceneLabel[] = [

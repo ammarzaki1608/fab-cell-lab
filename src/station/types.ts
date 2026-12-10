@@ -4,15 +4,20 @@ export type FbType = 'TON' | 'TOF' | 'TP' | 'R_TRIG' | 'F_TRIG' | 'CTU' | 'CTD' 
 export type TagType = ScalarType
 export type TagDirection = 'input' | 'output' | 'memory'
 export type TagValue = boolean | number
-/** Arrays of numbers are one Tag, so a Snapshot may hold a list. */
-export type TagSnapshotValue = TagValue | readonly number[]
+/** An array is one Tag, so a Snapshot may hold a list. */
+export type TagSnapshotValue = TagValue | readonly TagValue[]
 
 export interface TagDecl {
   readonly name: string
   readonly type: TagType
   readonly direction: TagDirection
-  /** When set, the Tag is a one-dimensional array of numbers with this length. */
+  /** When set, the Tag is a one-dimensional array with this many elements. */
   readonly arrayLength?: number
+  /**
+   * The first legal index, in the IEC sense of `ARRAY[1..25] OF BOOL`. Omitted
+   * means 0, which is what a plain array Tag has always been here.
+   */
+  readonly arrayFrom?: number
   /** The value the field signal holds before anything drives it. Real I/O
       has a defined start state, and a Lab step must not have to guess it. */
   readonly initial?: TagValue

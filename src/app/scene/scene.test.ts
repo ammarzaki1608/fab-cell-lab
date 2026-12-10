@@ -3,7 +3,7 @@ import { CAMERA_PRESETS, findPreset, orbitDistance, standoff } from './cameras'
 import { createRig, poseOf } from './cameraRig'
 import { CELL, CELL_ENVELOPE, FOUP, LOAD_PORT, OHT } from './dimensions'
 import { materialIds, MATERIALS, type MaterialDef } from './materials'
-import { buildCell, estimateTriangles, floorGrid, MOVING_PART_IDS, ohtPlacement, outsideEnvelope, splitMoving, type Part } from './parts'
+import { buildCell, buildOht, estimateTriangles, floorGrid, MOVING_PART_IDS, ohtPlacement, outsideEnvelope, splitMoving, type Part } from './parts'
 import { createFollower, smoothTowards } from './smoothing'
 
 describe('Dimensions are real-world, not eyeballed', () => {
@@ -143,12 +143,16 @@ describe('Materials', () => {
     }
   })
 
-  it('makes the window the only see-through material, and it is glassy', () => {
+  it('makes the window and the carrier the see-through materials, and both are glassy', () => {
     const palette = MATERIALS as Record<string, MaterialDef>
     const transparent = Object.entries(palette).filter(([, material]) => material.transparent)
-    expect(transparent.map(([name]) => name)).toEqual(['polycarbonate'])
+    // The carrier belongs on this list: a real FOUP is moulded polycarbonate, and
+    // Lab 4 draws the wafers inside it. Opaque, the Lab would be unreadable.
+    expect(transparent.map(([name]) => name)).toEqual(['polycarbonate', 'foupShell'])
     expect(MATERIALS.polycarbonate.opacity).toBeLessThan(0.35)
     expect(MATERIALS.polycarbonate.roughness).toBeLessThan(0.15)
+    expect(MATERIALS.foupShell.opacity).toBeGreaterThan(0.2)
+    expect(MATERIALS.foupShell.opacity).toBeLessThan(0.5)
   })
 
   it('keeps metal metal: brushed and anodised parts are not rough', () => {
@@ -549,5 +553,72 @@ describe('The load port sequence: dock and clamp as data', () => {
     for (const id of ['port-shelf', 'clamp-pin-left', 'clamp-pin-right', 'foup-on-port']) {
       expect(fixed.map((part) => part.id)).toContain(id)
     }
+  })
+})
+
+describe('Lab 4: the wafers are in the carrier, and the map only lights them', () => {
+  const byId = (parts: readonly Part[], id: string): Part => {
+    const found = parts.find((part) => part.id === id)
+    if (!found) throw new Error(`no part '${id}'`)
+    return found
+  }
+  const wafers = (parts: readonly Part[]): Part[] => parts.filter((part) => part.id.startsWith('wafer-'))
+  const sparse = { slots: [1, 7, 13, 25], skewed: null } as const
+
+  it('draws one disc per wafer in the carrier, whatever the map says', () => {
+    const unmapped = buildCell({ carrierOnPort: true, foup: sparse })
+    const mapped = buildCell({ carrierOnPort: true, foup: sparse, mapDone: true, slotMap: [true, false, false, false, false, false, true, false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, true] })
+    // The sensor never created the wafers: both scenes hold four of them.
+    expect(wafers(unmapped.parts).map((part) => part.id)).toEqual(['wafer-1', 'wafer-7', 'wafer-13', 'wafer-25'])
+    expect(wafers(mapped.parts).map((part) => part.id)).toEqual(['wafer-1', 'wafer-7', 'wafer-13', 'wafer-25'])
+  })
+
+  it('lights a wafer only where the Program recorded one', () => {
+    // The Program missed slot 7 and invented slot 8: the drawing must follow the
+    // map, because the learner debugs the map by looking at the carrier.
+    const slotMap = Array.from({ length: 25 }, (_, index) => [0, 6, 12, 24].includes(index) && index !== 6)
+    slotMap[7] = true
+    const scene = buildCell({ carrierOnPort: true, foup: sparse, mapDone: true, slotMap })
+    expect(byId(scene.parts, 'wafer-1').material).toBe('waferMapped')
+    expect(byId(scene.parts, 'wafer-13').material).toBe('waferMapped')
+    expect(byId(scene.parts, 'wafer-7').material).toBe('wafer')
+    // Nothing is drawn for the invented slot: a map cannot add wafers to a FOUP.
+    expect(wafers(scene.parts).map((part) => part.id)).not.toContain('wafer-8')
+  })
+
+  it('keeps every wafer inside its carrier, on the real 10 mm slot pitch', () => {
+    const full = { slots: Array.from({ length: 25 }, (_, index) => index + 1), skewed: null } as const
+    const parts = wafers(buildCell({ carrierOnPort: true, foup: full }).parts)
+    expect(parts).toHaveLength(25)
+    const sorted = [...parts].sort((a, b) => a.position[1] - b.position[1])
+    const pitch = sorted[1]!.position[1] - sorted[0]!.position[1]
+    expect(pitch).toBeCloseTo(FOUP.slotPitch, 6)
+
+    const shell = byId(buildCell({ carrierOnPort: true, foup: full }).parts, 'foup-on-port')
+    const bottom = shell.position[1] - FOUP.height / 2
+    for (const wafer of parts) {
+      expect(wafer.position[1]).toBeGreaterThan(bottom)
+      expect(wafer.position[1]).toBeLessThan(bottom + FOUP.height)
+    }
+    // 25 slots at 10 mm has to fit: if it did not, the pitch or the height is wrong.
+    expect(25 * FOUP.slotPitch).toBeLessThan(FOUP.height)
+  })
+
+  it('tips the cross-slotted wafer, so the fault is visible and not just a Tag', () => {
+    const crossed = { slots: [1, 2, 3], skewed: 2 } as const
+    const parts = buildCell({ carrierOnPort: true, foup: crossed }).parts
+    expect(byId(parts, 'wafer-2').rotation?.[0]).toBeGreaterThan(0.05)
+    expect(byId(parts, 'wafer-1').rotation).toBeUndefined()
+  })
+
+  it('draws no wafers when there is no carrier on the port or the vehicle', () => {
+    expect(wafers(buildCell({ foup: { slots: [1, 2], skewed: null } }).parts)).toHaveLength(0)
+  })
+
+  it('draws the carrier it is carrying, in the air, on the same slots', () => {
+    const flying = buildOht({ carrierOnVehicle: true, hoistPosition: 0.5, foup: { slots: [4, 5], skewed: null } })
+    expect(wafers(flying.parts).map((part) => part.id)).toEqual(['wafer-4', 'wafer-5'])
+    // Fab infrastructure, so it may leave the Cell's envelope — the carrier is cargo.
+    for (const part of wafers(flying.parts)) expect(part.ambient).toBe(true)
   })
 })

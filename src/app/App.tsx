@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { compileProgram, findLab, LABS, lab1, type Diagnostic, type Lab, type LabCase } from '../station'
+import {
+  compileProgram,
+  findLab,
+  LABS,
+  lab1,
+  type Diagnostic,
+  type Lab,
+  type LabCase,
+  type TagDecl,
+  type TagSnapshotValue,
+  type TagValue,
+} from '../station'
 import { Editor } from './Editor'
 import { LabPanel } from './LabPanel'
 import { browserStore, loadProgress, saveProgress } from './progress'
@@ -13,17 +24,33 @@ const LAB_KEY = 'fab-cell-lab:selected-lab'
 
 // What each Tag holds before the first Scan: a Cell may declare a start state,
 // and the panel must show that state rather than assuming FALSE.
-const initialValuesFor = (lab: Lab): Record<string, boolean | number | readonly number[]> =>
+const initialValuesFor = (lab: Lab): Record<string, TagSnapshotValue> =>
   Object.fromEntries(
     lab.cell.tags.map((tag) => [
       tag.name,
       tag.arrayLength !== undefined
-        ? new Array<number>(tag.arrayLength).fill(0)
+        ? new Array<TagValue>(tag.arrayLength).fill(tag.initial ?? (tag.type === 'BOOL' ? false : 0))
         : (tag.initial ?? (tag.type === 'BOOL' ? false : 0)),
     ]),
   )
 
 const restoredLab = (): Lab => findLab(STORE.get(LAB_KEY) ?? '') ?? lab1
+
+/**
+ * A 25-slot wafer map printed as a list of numbers is unreadable and its
+ * interesting content is "which slots are on". So an array Tag shows its count
+ * and the slots that are set, in the IEC 1..25 numbering the Program uses.
+ */
+function ArrayValue({ tag, value }: { tag: TagDecl; value: readonly TagValue[] }) {
+  const from = tag.arrayFrom ?? 0
+  const on = value.flatMap((element, index) => (element === true || Number(element) !== 0 ? [from + index] : []))
+  return (
+    <code title={`[${value.map((element) => (element === true ? 1 : Number(element))).join(', ')}]`}>
+      {on.length}/{value.length}
+      {on.length > 0 && <span className="muted"> · {on.join(' ')}</span>}
+    </code>
+  )
+}
 
 export default function App() {
   const station = useStation()
@@ -77,7 +104,7 @@ export default function App() {
 
   const replayCase = (testCase: LabCase) => {
     station.load(source)
-    station.startReplay(testCase.title, testCase.steps)
+    station.startReplay(testCase.title, testCase.steps, testCase.foup ?? null)
   }
 
   // The editor checks the Program as it is typed, with the same checker the
@@ -103,6 +130,11 @@ export default function App() {
     // reads as 0, which is exactly where an uncommanded plate belongs.
     dockPosition: numberAt('DockPosition'),
     clampPosition: numberAt('ClampPosition'),
+    // Lab 4: the carrier the Station actually holds, and the map the Program has
+    // written so far. The wafers are drawn either way; the map only lights them.
+    foup: station.foup,
+    ...(Array.isArray(values.SlotMap) ? { slotMap: values.SlotMap as readonly boolean[] } : {}),
+    mapDone: values.MapDone === true,
   }
   const viewing = station.inspected !== null
 
@@ -275,7 +307,7 @@ export default function App() {
                         {isForced && <span className="badge">forced</span>}
                       </button>
                     ) : Array.isArray(value) ? (
-                      <code>[{value.join(', ')}]</code>
+                      <ArrayValue tag={tag} value={value} />
                     ) : typeof value === 'number' ? (
                       // A step number is not a measurement: INT Tags print as
                       // integers, so `SequenceStep` reads 40 and not 40.000.

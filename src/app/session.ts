@@ -1,4 +1,4 @@
-import type { Diagnostic, LabStep, ScanSnapshot, Station, StationFault } from '../station'
+import type { Diagnostic, FoupContent, LabStep, ScanSnapshot, Station, StationFault } from '../station'
 import type { ClientMessage, ReplayStatus, WorkerMessage } from './protocol'
 
 const same = (left: unknown, right: unknown): boolean => {
@@ -31,6 +31,7 @@ export interface SessionState {
   readonly lastScan: number
   readonly fault: StationFault | null
   readonly replay: ReplayStatus | null
+  readonly foup: FoupContent | null
 }
 
 export interface Session {
@@ -73,9 +74,15 @@ export function createSession(station: Station): Session {
               ? step.expect.forMs
               : 0
           : 0
-    // A set is immediate: apply it on entry, then move on.
+    // A set is immediate: apply it on entry, then move on. Forced, not written:
+    // the Grader forces too, so what the learner watches is what was graded.
     if (step.kind === 'set') {
-      station.setInput(step.tag, step.value)
+      station.force(step.tag, step.value)
+      state.index += 1
+      enterStep(state)
+    }
+    if (step.kind === 'foup') {
+      station.useFoup(step.content)
       state.index += 1
       enterStep(state)
     }
@@ -93,6 +100,7 @@ export function createSession(station: Station): Session {
       firstScan: history[0]?.scan ?? 0,
       lastScan: history[history.length - 1]?.scan ?? 0,
       fault: station.fault(),
+      foup: station.foup(),
       replay: replayStatus(),
     }
   }
@@ -211,6 +219,8 @@ export function createSession(station: Station): Session {
           running = false
           // Replay runs on a slowed clock: the point is to watch the door move.
           speed = 0.25
+          // The Case's own carrier, or the replay shows a different FOUP.
+          station.useFoup(message.foup ?? null)
           station.reset()
           station.load(lastSource)
           enterStep(replay)
@@ -239,6 +249,7 @@ export function createSession(station: Station): Session {
         lastScan: history[history.length - 1]?.scan ?? 0,
         fault: station.fault(),
         replay: replayStatus(),
+        foup: station.foup(),
       }
     },
   }

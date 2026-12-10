@@ -1,4 +1,5 @@
-import type { CellConfig, Diagnostic, TagValue } from '../types'
+import type { FoupContent } from '../cells/foup'
+import type { CellConfig, Diagnostic, TagSnapshotValue, TagValue } from '../types'
 
 /**
  * What a Test Case can do to a Station. A step is data, so the same sequence can
@@ -7,11 +8,17 @@ import type { CellConfig, Diagnostic, TagValue } from '../types'
 export type LabStep =
   | { readonly kind: 'set'; readonly tag: string; readonly value: TagValue; readonly note?: string }
   | { readonly kind: 'advance'; readonly ms: number; readonly note?: string }
+  /** A different carrier: the OHT has taken this one away and brought another. */
+  | { readonly kind: 'foup'; readonly content: FoupContent | null; readonly note?: string }
   | { readonly kind: 'check'; readonly label: string; readonly expect: Expectation }
 
 export type Expectation =
-  /** The Tag must hold this value right now. */
-  | { readonly kind: 'equals'; readonly tag: string; readonly value: TagValue }
+  /**
+   * The Tag must hold this value right now. With `index`, only that element of
+   * an array Tag, addressed in the IEC numbering its declaration uses — so a
+   * Case about slot 13 says `index: 13`, not 12.
+   */
+  | { readonly kind: 'equals'; readonly tag: string; readonly value: TagSnapshotValue; readonly index?: number }
   /** The Tag must reach this value within the window, or the Case fails. */
   | { readonly kind: 'becomes'; readonly tag: string; readonly value: TagValue; readonly withinMs: number }
   /** The Tag must hold this value for the whole window. */
@@ -35,6 +42,8 @@ export interface LabCase {
   readonly title: string
   /** Shown with the result: what this Case is really teaching. */
   readonly teaches: string
+  /** What is physically inside the carrier for this Case, when it matters. */
+  readonly foup?: FoupContent
   readonly steps: readonly LabStep[]
 }
 

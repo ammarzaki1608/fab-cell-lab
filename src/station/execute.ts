@@ -1,6 +1,6 @@
 import type { CheckedProgram, TypedExpr, TypedStatement } from './lang/check'
-import type { TagTable } from './tagTable'
-import type { ScalarType } from './types'
+import { boundsOf, boundsText, type TagTable } from './tagTable'
+import type { ScalarType, TagValue } from './types'
 import { executeFb, readMember, type FbState } from './lang/fb'
 
 /**
@@ -254,13 +254,15 @@ function toIndex(value: boolean | number, line: number): number {
   return Math.trunc(value)
 }
 
-function boundedIndex(tags: TagTable, name: string, index: number, line: number): number {
-  const length = tags.entry(name).decl.arrayLength
-  if (length === undefined) return tags.readAt(name, index)
-  if (index < 0 || index >= length) {
+function boundedIndex(tags: TagTable, name: string, index: number, line: number): TagValue {
+  const decl = tags.entry(name).decl
+  if (decl.arrayLength === undefined) return tags.readAt(name, index)
+  const { from, to } = boundsOf(decl)
+  if (index < from || index > to) {
     throw new RuntimeFault(
       line,
-      `Index ${index} is outside '${name}', which has ${length} element${length === 1 ? '' : 's'} (0–${length - 1}).`,
+      `Index ${index} is outside '${name}', which runs from ${boundsText(decl)}. ` +
+        `A FOUP has slots ${boundsText(decl)}; there is no slot ${index}.`,
     )
   }
   return tags.readAt(name, index)

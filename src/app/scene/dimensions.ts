@@ -72,6 +72,17 @@ export const FOUP = {
   width: 0.3,
   depth: 0.32,
   height: 0.33,
+  /** 25 wafers on a 10 mm pitch: SEMI E47.1, and why 25 is the number. */
+  slotCount: 25,
+  slotPitch: 0.01,
+  /** Height of slot 1 above the FOUP's bottom face, inside the base flange. */
+  firstSlotY: 0.052,
+  waferDiameter: 0.296,
+  /**
+   * A 300 mm wafer is 0.775 mm thick. Drawn at 4 mm: at 2 m a 0.8 mm disc is a
+   * shimmer, and the Lab is about seeing *which* slots the map recorded.
+   */
+  waferThickness: 0.004,
 } as const
 
 export const FLOOR = {

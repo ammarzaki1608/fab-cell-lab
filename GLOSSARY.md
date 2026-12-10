@@ -102,6 +102,18 @@ _Avoid_: front end (that word is the **Front End**'s), handler
 Detecting which **FOUP** slots hold a wafer, slot by slot, as the **Load Port** door opens.
 _Avoid_: scanning, slot check
 
+**Mapping Sensor**:
+The sensor on the **Load Port** door that gives one reading at a time — which slot it is on, whether there is a wafer, whether that wafer is cross-slotted — and keeps no record. All memory of the sweep is the **Program**'s.
+_Avoid_: mapper (as a noun for the thing), scanner, vision system
+
+**Slot Map**:
+The `ARRAY[1..25] OF BOOL` a **Program** fills from the **Mapping Sensor**: element *n* is slot *n*. Written, never read back from the tool — a real **Tool** only knows what it has mapped.
+_Avoid_: bitmap, slot table
+
+**Cross-slotted** (wafer):
+A wafer lying across two slots rather than sitting in one. It reads as material in both, is one wafer, and must stop the carrier being offered to the **Transfer Robot**.
+_Avoid_: doubleslot (that is two wafers in one slot), tilted (that is a symptom)
+
 **OHT**:
 Overhead Hoist Transport: the vehicle on the overhead rail that delivers and removes **FOUPs** at the **Load Ports**.
 _Avoid_: AMHS (that is the whole transport system), crane, shuttle

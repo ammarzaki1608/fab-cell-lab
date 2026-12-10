@@ -181,7 +181,7 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
         if (tag.arrayLength !== undefined && index === undefined) {
           report(
             expr.pos,
-            `'${tag.name}' is an array of ${tag.arrayLength}. Index it, for example ${tag.name}[0].`,
+            `'${tag.name}' is an array of ${tag.arrayLength}. Index it, for example ${tag.name}[${tag.arrayFrom ?? 0}].`,
           )
           return null
         }
@@ -276,7 +276,10 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
     }
 
     if (decl.arrayLength !== undefined && index === undefined) {
-      report(target.pos, `'${decl.name}' is an array. Assign one element at a time, for example ${decl.name}[0].`)
+      report(
+        target.pos,
+        `'${decl.name}' is an array. Assign one element at a time, for example ${decl.name}[${decl.arrayFrom ?? 0}].`,
+      )
       return null
     }
     if (decl.arrayLength === undefined && index !== undefined) {

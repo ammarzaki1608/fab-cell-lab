@@ -16,12 +16,32 @@ const same = (left: TagSnapshotValue, right: TagSnapshotValue): boolean => {
 }
 
 /**
+ * The value a check is about: a whole Tag, or one element of an array Tag
+ * addressed in the IEC numbering the Tag declares (1..25 for a FOUP map).
+ */
+function readExpected(
+  lab: Lab,
+  station: Station,
+  expect: Extract<Expectation, { kind: 'equals' }>,
+): TagSnapshotValue {
+  const value = station.read(expect.tag)
+  if (expect.index === undefined) return value
+  if (!Array.isArray(value)) return value
+  const decl = lab.cell.tags.find((tag) => tag.name === expect.tag)
+  const from = decl?.arrayFrom ?? 0
+  return value[expect.index - from] ?? false
+}
+
+/**
  * Run one Test Case against a fresh Station. A fresh Station per Case is what
  * makes a result reproducible: no Case can pass because an earlier one left a
  * timer half way through.
  */
 function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
+  // The Case's own carrier, not the Lab's default one: an empty FOUP and a full
+  // one must be able to fail and pass the same Program in different ways.
   const station: Station = createStation(lab.cell)
+  station.useFoup(testCase.foup ?? null)
   const loaded = station.load(source)
   if (!loaded.ok) {
     return { id: testCase.id, title: testCase.title, passed: false, scans: 0, failure: null }
@@ -33,11 +53,38 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
     caseId: testCase.id,
     scan: station.scanCount(),
     simTimeMs: station.simTimeMs(),
-    tag: expect.tag,
+    tag: 'index' in expect && expect.index !== undefined ? `${expect.tag}[${expect.index}]` : expect.tag,
     expected: render(expect.value),
     actual: render(actual),
     message,
   })
+
+  /**
+   * A Program that cannot finish a Scan is not a Test Case failure — it is a
+   * fault, and the fault message is the only thing worth telling the learner. It
+   * is checked after every window, not only between steps: a Program that faults
+   * *inside* a "becomes" window would otherwise be reported as "it never
+   * happened", which hides the line number that caused it.
+   */
+  const faultResult = (): LabCaseResult | null => {
+    const fault = station.fault()
+    if (!fault) return null
+    return {
+      id: testCase.id,
+      title: testCase.title,
+      passed: false,
+      scans: station.scanCount(),
+      failure: {
+        caseId: testCase.id,
+        scan: station.scanCount(),
+        simTimeMs: station.simTimeMs(),
+        tag: '—',
+        expected: 'a Program that finishes each Scan',
+        actual: `a fault at line ${fault.line ?? '?'}`,
+        message: fault.message,
+      },
+    }
+  }
 
   /** Advance one Scan at a time, so a failure reports the Scan it happened on. */
   const advanceScans = (scans: number): void => {
@@ -78,6 +125,11 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
         continue
       }
 
+      case 'foup': {
+        station.useFoup(step.content)
+        continue
+      }
+
       case 'advance': {
         advanceScans(Math.max(1, Math.round(step.ms / scanPeriod)))
         continue
@@ -87,7 +139,9 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
         const expect = step.expect
 
         if (expect.kind === 'equals') {
-          const actual = station.read(expect.tag)
+          const faulted = faultResult()
+          if (faulted) return faulted
+          const actual = readExpected(lab, station, expect)
           if (!same(actual, expect.value)) {
             return {
               id: testCase.id,
@@ -106,6 +160,8 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
             if (same(station.read(expect.tag), expect.value)) break
             station.step(1)
           }
+          const faulted = faultResult()
+          if (faulted) return faulted
           const actual = station.read(expect.tag)
           if (!same(actual, expect.value)) {
             return {
@@ -147,6 +203,8 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
 
         const scans = Math.max(1, Math.round(expect.forMs / scanPeriod))
         for (let index = 0; index < scans; index += 1) {
+          const faulted = faultResult()
+          if (faulted) return faulted
           const actual = station.read(expect.tag)
           if (!same(actual, expect.value)) {
             return {

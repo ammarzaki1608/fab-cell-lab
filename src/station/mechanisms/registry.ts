@@ -1,4 +1,5 @@
 import type { Mechanism, MechanismConfig } from './types'
+import { createFoupMapper } from './foupMapper'
 import { createOhtHandoff } from './ohtHandoff'
 import { createTwoPosition } from './twoPosition'
 
@@ -26,6 +27,19 @@ export function createMechanism(config: MechanismConfig): Mechanism {
         hoistMs: numberOr(config.hoistMs, 900),
         handoffTimeoutMs: numberOr(config.handoffTimeoutMs, 4000),
         completeHoldMs: numberOr(config.completeHoldMs, 40),
+      })
+    case 'foupMapper':
+      return createFoupMapper({
+        id: config.id,
+        slotCount: numberOr(config.slotCount, 25),
+        slots: Array.isArray(config.slots) ? (config.slots as readonly number[]) : [],
+        skewedCarrierSlot: typeof config.skewedCarrierSlot === 'number' ? config.skewedCarrierSlot : null,
+        slotTag: tagOr(config.slotTag, 'MapSlot'),
+        waferTag: tagOr(config.waferTag, 'MapWafer'),
+        skewedTag: tagOr(config.skewedTag, 'MapSkewed'),
+        sweepDoneTag: tagOr(config.sweepDoneTag, 'MapSweepDone'),
+        doorPositionTag: tagOr(config.doorPositionTag, 'DoorPosition'),
+        dockedTag: tagOr(config.dockedTag, 'DockInSensor'),
       })
     default:
       throw new Error(`Unknown Mechanism kind '${config.kind}'`)

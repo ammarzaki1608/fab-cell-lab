@@ -16,6 +16,7 @@ import { createFbState, type FbState } from './lang/fb'
 import type { Mechanism } from './mechanisms/types'
 import { createMechanism } from './mechanisms/registry'
 import type { MechanismConfig } from './mechanisms/types'
+import { foupOf, withFoup, type FoupContent } from './cells/foup'
 
 export interface Station {
   load(source: string): LoadResult
@@ -34,6 +35,13 @@ export interface Station {
   fault(): StationFault | null
   clearFault(): void
   reset(): void
+  /**
+   * Swap what is inside the carrier. Only a Lab or a Test Case does this: a
+   * Program has no way to know, which is the reason the mapping sensor exists.
+   */
+  useFoup(content: FoupContent | null): void
+  /** What the carrier in the port holds. The renderer draws this; a Program cannot read it. */
+  foup(): FoupContent | null
 }
 
 /**
@@ -75,7 +83,11 @@ function buildInstances(program: CheckedProgram): {
 
 export function createStation(cell: CellConfig): Station {
   const tags = new TagTable(cell.tags)
-  const mechanisms: readonly Mechanism[] = cell.mechanisms.map((config) => createMechanism(config as MechanismConfig))
+  // Mechanisms are replaceable, because a Test Case may hand the Cell a different
+  // carrier between runs. Nothing else about the Cell changes.
+  let mechanisms: readonly Mechanism[] = cell.mechanisms.map((config) => createMechanism(config as MechanismConfig))
+  /** The carrier inside the port. Starts as whatever the Cell declares. */
+  let currentFoup: FoupContent | null = foupOf(cell)
   let program: CheckedProgram | null = null
   let faultState: StationFault | null = null
   let instances = new Map<string, FbState>()
@@ -220,6 +232,14 @@ export function createStation(cell: CellConfig): Station {
         if (history[i]!.scan === scan) return history[i]!
       }
       return null
+    },
+    foup() {
+      return currentFoup
+    },
+    useFoup(content: FoupContent | null) {
+      currentFoup = content
+      mechanisms = withFoup(cell, content).mechanisms.map((config) => createMechanism(config as MechanismConfig))
+      for (const mechanism of mechanisms) mechanism.reset()
     },
     reset() {
       // Reset re-zeroes the Station but keeps the loaded Program, so a learner

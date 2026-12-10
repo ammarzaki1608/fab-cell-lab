@@ -8,6 +8,8 @@ Live: https://ammarzaki1608.github.io/fab-cell-lab/
 
 ## What exists today
 
+**Lab 4: FOUP mapping.** The carrier is open and nobody knows what is in it. A mapping sensor on the port door sweeps the 25 slots as the door opens, reporting one slot at a time — and remembering none of it — so you write the memory: an `ARRAY[1..25] OF BOOL` cleared by a `FOR` loop, filled from the sensor, plus a wafer count and a cross-slot flag. Five Test Cases: a full carrier, a sparse one, an empty one (a complete map of nothing is a good load), a cross-slotted wafer that must stop the carrier being offered to the robot, and a second carrier that must not inherit the first one's map. The wafers are drawn inside a translucent FOUP either way; your map decides only how they look — so a wrong map is something you can see. Arrays, loop hazards and the two mistakes that cost the most in a real cell: `docs/arrays-and-loops.md`.
+
 **Lab 3: load port sequence.** The carrier is on the shelf and clamped by nothing. Clamp it, dock it against the port door, open it — and reverse every bit of that to unload. You write this as a `CASE` step machine with a confirming sensor and a 3 s watchdog per step, in the shape real equipment uses. Six Test Cases: the ordered load, an interlock on the dock, a step that jams and must fault, the reverse unload, no carrier no motion, and an emergency stop that clears the step rather than pausing it. The reasoning — including the real bug the reference had — is in `docs/sequence-logic.md`.
 
 **Lab 2: E84 handoff with the OHT.** An overhead vehicle rides a rail, stops over the load port and lowers a 300 mm FOUP on its hoist. You write the passive side of a simplified SEMI E84 handshake — `L_REQ`, `U_REQ`, `READY`, `HO_AVBL` — against a vehicle that plays the active side and will not move a carrier on your say-so. Six Test Cases: the normal load, the request that must drop on `COMPT`, a missing permissive, the unload, the door that must stay shut, and an emergency stop mid-handoff. How the handshake works, and what this subset is *not*: `docs/e84-subset.md`.
@@ -16,7 +18,7 @@ Live: https://ammarzaki1608.github.io/fab-cell-lab/
 
 ![Front and side elevation of the Cell, generated from the same geometry data the renderer uses](docs/cell-drawing.svg)
 
-The engine behind it: three pneumatic actuators (door, clamp, dock plate) on damped Motion Profiles with truthful seat sensors; the E84 active side as a scripted Mechanism with an S-curve rail move and a 1 ms-substep hoist; typed Structured Text (BOOL/INT/DINT/REAL/TIME, arrays, IF/CASE/FOR/WHILE, inline Diagnostics), the nine standard function blocks with true instance semantics, deterministic Sim Time in a Web Worker, and Mechanisms that move on Motion Profiles.
+The engine behind it: three pneumatic actuators (door, clamp, dock plate) on damped Motion Profiles with truthful seat sensors, a mapping sensor that reads one slot per Scan, true IEC array bounds (`ARRAY[1..25]`, and slot 0 is a fault); the E84 active side as a scripted Mechanism with an S-curve rail move and a 1 ms-substep hoist; typed Structured Text (BOOL/INT/DINT/REAL/TIME, arrays, IF/CASE/FOR/WHILE, inline Diagnostics), the nine standard function blocks with true instance semantics, deterministic Sim Time in a Web Worker, and Mechanisms that move on Motion Profiles.
 
 ## The Cell
 

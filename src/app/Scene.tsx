@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { ACESFilmicToneMapping, CanvasTexture, DoubleSide, Group, SRGBColorSpace } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import type { FoupContent } from '../station'
 import { findPreset, type CameraPreset } from './scene/cameras'
 import { createRig, poseOf } from './scene/cameraRig'
 import { LOAD_PORT } from './scene/dimensions'
@@ -236,6 +237,12 @@ export interface OhtState {
   readonly dockPosition?: number
   /** 0 = clamp pins clear, 1 = closed on the carrier base flange. */
   readonly clampPosition?: number
+  /** What is inside the carrier. Drawn, never readable by a Program. */
+  readonly foup?: FoupContent | null
+  /** The map the Program wrote, index 0 = slot 1. */
+  readonly slotMap?: readonly boolean[]
+  /** True once the Program says the sweep finished. */
+  readonly mapDone?: boolean
 }
 
 export interface SceneProps {
@@ -250,13 +257,33 @@ export interface SceneProps {
 export function Scene({ doorOpen, oht, presetId, takeBack = 0, showLabels }: SceneProps) {
   const preset = useMemo(() => findPreset(presetId), [presetId])
   const still: OhtState = oht ?? { vehiclePosition: 0, hoistPosition: 0, carrierOnPort: false, carrierOnVehicle: false }
-  const { vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition = 0, clampPosition = 0 } = still
+  const {
+    vehiclePosition,
+    hoistPosition,
+    carrierOnPort,
+    carrierOnVehicle,
+    dockPosition = 0,
+    clampPosition = 0,
+    foup = null,
+    slotMap,
+    mapDone = false,
+  } = still
   const base = useMemo(() => buildCellStatic().labels, [])
   // Only the vehicle moves, so only its parts are rebuilt when telemetry changes.
   const moving = useMemo(
     () =>
-      buildOht({ vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition }),
-    [vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition],
+      buildOht({
+        vehiclePosition,
+        hoistPosition,
+        carrierOnPort,
+        carrierOnVehicle,
+        dockPosition,
+        clampPosition,
+        foup,
+        mapDone,
+        ...(slotMap === undefined ? {} : { slotMap }),
+      }),
+    [vehiclePosition, hoistPosition, carrierOnPort, carrierOnVehicle, dockPosition, clampPosition, foup, slotMap, mapDone],
   )
   const labels = useMemo(() => [...base, ...moving.labels], [base, moving])
 

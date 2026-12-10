@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
+import type { FoupContent, LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
 import type { ClientMessage, ReplayStatus, WorkerMessage } from './protocol'
 import { createStationClient, type StationClient } from './stationClient'
 
@@ -17,6 +17,7 @@ export function useStation() {
   const [inspected, setInspected] = useState<ScanSnapshot | null>(null)
   const [fault, setFault] = useState<StationFault | null>(null)
   const [replay, setReplay] = useState<ReplayStatus | null>(null)
+  const [foup, setFoup] = useState<FoupContent | null>(null)
 
   useEffect(() => {
     const client = createStationClient((message: WorkerMessage) => {
@@ -28,6 +29,7 @@ export function useStation() {
         setRange({ first: message.firstScan, last: message.lastScan })
         setFault(message.fault)
         setReplay(message.replay)
+        setFoup(message.foup)
       } else if (message.type === 'inspected') {
         setInspected(message.snapshot)
       } else if (message.type === 'loaded') {
@@ -53,6 +55,7 @@ export function useStation() {
       inspected,
       fault,
       replay,
+      foup,
       load: (source: string) => send({ type: 'load', source }),
       run: (value: boolean) => send({ type: 'run', running: value }),
       setSpeed: (value: number) => send({ type: 'speed', speed: value }),
@@ -62,9 +65,9 @@ export function useStation() {
       inspect: (scan: number) => send({ type: 'inspect', scan }),
       clearInspection: () => setInspected(null),
       reset: () => send({ type: 'reset' }),
-      startReplay: (caseTitle: string, steps: readonly LabStep[]) =>
-        send({ type: 'replay', caseTitle, steps }),
+      startReplay: (caseTitle: string, steps: readonly LabStep[], foup: FoupContent | null = null) =>
+        send({ type: 'replay', caseTitle, steps, foup }),
     }),
-    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, replay, send],
+    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, replay, foup, send],
   )
 }

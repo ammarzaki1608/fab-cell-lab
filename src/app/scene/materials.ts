@@ -37,10 +37,18 @@ export const MATERIALS = {
   beacon: { color: '#f0a020', metalness: 0.1, roughness: 0.4, emissive: '#ff9d00', emissiveIntensity: 0.9 },
   /** Equipment base kick plate, darker than the panels. */
   basePlate: { color: '#3a4048', metalness: 0.5, roughness: 0.55 },
-  /** FOUP shell: moulded carbon-loaded plastic, matte and translucent-looking. */
-  foupShell: { color: '#dfe3e6', metalness: 0.05, roughness: 0.22 },
+  /**
+   * FOUP shell: moulded polycarbonate, and translucent in reality — you can see
+   * the wafers through it. The Lab depends on that: a map the learner cannot see
+   * is a map they cannot debug.
+   */
+  foupShell: { color: '#dfe3e6', metalness: 0.05, roughness: 0.18, transparent: true, opacity: 0.34 },
   /** FOUP base plate and the port door on its front. */
   foupBase: { color: '#8f959c', metalness: 0.2, roughness: 0.5 },
+  /** An unmapped wafer: polished silicon, and in this light, almost a mirror. */
+  wafer: { color: '#6b7784', metalness: 0.78, roughness: 0.14 },
+  /** The same wafer once the map says it is there: cooler, and it reads as seen. */
+  waferMapped: { color: '#a9c3da', metalness: 0.45, roughness: 0.1, emissive: '#1f3d55', emissiveIntensity: 0.7 },
 } as const satisfies Record<string, MaterialDef>
 
 export type MaterialId = keyof typeof MATERIALS

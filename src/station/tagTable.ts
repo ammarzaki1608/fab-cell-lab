@@ -3,7 +3,7 @@ import type { TagDecl, TagSnapshotValue, TagValue } from './types'
 export interface TagEntry {
   readonly decl: TagDecl
   value: TagValue
-  elements: number[] | null
+  elements: TagValue[] | null
   lastWriter: string | null
 }
 
@@ -11,6 +11,20 @@ const isBool = (decl: TagDecl): boolean => decl.type === 'BOOL'
 
 function startValue(decl: TagDecl): TagValue {
   return decl.initial ?? (isBool(decl) ? false : 0)
+}
+
+/** ARRAY[1..25] is 1-based; a Tag that says nothing about bounds is 0-based. */
+export const lowerBoundOf = (decl: TagDecl): number => decl.arrayFrom ?? 0
+
+export const boundsOf = (decl: TagDecl): { from: number; to: number } => {
+  const from = lowerBoundOf(decl)
+  return { from, to: from + (decl.arrayLength ?? 1) - 1 }
+}
+
+/** "1 to 25" — the phrase every out-of-range message uses. */
+export const boundsText = (decl: TagDecl): string => {
+  const { from, to } = boundsOf(decl)
+  return `${from} to ${to}`
 }
 
 export class TagTable {
@@ -25,7 +39,11 @@ export class TagTable {
       this.entries.set(key, {
         decl,
         value: startValue(decl),
-        elements: decl.arrayLength === undefined ? null : new Array<number>(decl.arrayLength).fill(0),
+        elements:
+          decl.arrayLength === undefined
+            ? null
+            : new Array<TagValue>(decl.arrayLength).fill(startValue(decl)),
+        
         lastWriter: null,
       })
     }
@@ -47,10 +65,11 @@ export class TagTable {
   }
 
   /** Reads one element of an array, or the scalar itself. */
-  readAt(name: string, index: number): number {
+  readAt(name: string, index: number): TagValue {
     const entry = this.entry(name)
-    if (!entry.elements) return entry.value as number
-    return entry.elements[index] ?? 0
+    if (!entry.elements) return entry.value
+    const offset = index - lowerBoundOf(entry.decl)
+    return entry.elements[offset] ?? startValue(entry.decl)
   }
 
   /** A write from a Mechanism. A forced Tag ignores it until released. */
@@ -67,12 +86,13 @@ export class TagTable {
       return
     }
     if (!entry.elements) throw new Error(`'${entry.decl.name}' is not an array`)
-    if (index < 0 || index >= entry.elements.length) {
+    const { from, to } = boundsOf(entry.decl)
+    if (index < from || index > to) {
       throw new RangeError(
-        `Index ${index} is outside '${entry.decl.name}', which has ${entry.elements.length} element${entry.elements.length === 1 ? '' : 's'} (0–${entry.elements.length - 1}).`,
+        `Index ${index} is outside '${entry.decl.name}', which runs from ${boundsText(entry.decl)}.`,
       )
     }
-    entry.elements[index] = value as number
+    entry.elements[index - from] = value
   }
 
   force(name: string, value: TagValue): void {
@@ -128,7 +148,10 @@ export class TagTable {
     this.forced.clear()
     for (const entry of this.entries.values()) {
       entry.value = startValue(entry.decl)
-      entry.elements = entry.decl.arrayLength === undefined ? null : new Array<number>(entry.decl.arrayLength).fill(0)
+      entry.elements =
+        entry.decl.arrayLength === undefined
+          ? null
+          : new Array<TagValue>(entry.decl.arrayLength).fill(startValue(entry.decl))
       entry.lastWriter = null
     }
   }

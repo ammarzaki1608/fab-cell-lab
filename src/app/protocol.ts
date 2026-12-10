@@ -1,4 +1,4 @@
-import type { Diagnostic, LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
+import type { Diagnostic, FoupContent, LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
 
 export type ClientMessage =
   | { readonly type: 'load'; readonly source: string }
@@ -10,7 +10,12 @@ export type ClientMessage =
   | { readonly type: 'inspect'; readonly scan: number }
   | { readonly type: 'reset' }
   /** Re-run one graded Test Case in the visible Cell, slowly. */
-  | { readonly type: 'replay'; readonly caseTitle: string; readonly steps: readonly LabStep[] }
+  | {
+      readonly type: 'replay'
+      readonly caseTitle: string
+      readonly steps: readonly LabStep[]
+      readonly foup?: FoupContent | null
+    }
 
 export interface ReplayStatus {
   readonly caseTitle: string
@@ -33,6 +38,8 @@ export type WorkerMessage =
       readonly lastScan: number
       readonly fault: StationFault | null
       readonly replay: ReplayStatus | null
+      /** What the carrier in the port holds, so the Cell can draw the wafers. */
+      readonly foup: FoupContent | null
     }
   | { readonly type: 'inspected'; readonly snapshot: ScanSnapshot | null }
   | { readonly type: 'loaded'; readonly ok: true; readonly statementCount: number }
