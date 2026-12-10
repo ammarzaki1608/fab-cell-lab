@@ -109,6 +109,22 @@ const NUMERIC: readonly ScalarType[] = ['INT', 'DINT', 'REAL']
 
 export const isNumeric = (type: ScalarType): boolean => NUMERIC.includes(type)
 
+/** Levenshtein distance, small enough to inline: names are a dozen characters. */
+function editDistance(left: string, right: string): number {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
+  for (let row = 1; row <= left.length; row += 1) {
+    const current = [row]
+    for (let column = 1; column <= right.length; column += 1) {
+      const substitution = previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1)
+      current[column] = Math.min(substitute3(substitution, previous[column]! + 1, current[column - 1]! + 1))
+    }
+    previous = current
+  }
+  return previous[right.length]!
+}
+
+const substitute3 = (a: number, b: number, c: number): number => Math.min(a, b, c)
+
 const label = (type: ScalarType): string =>
   type === 'BOOL'
     ? 'a BOOL'
@@ -130,12 +146,70 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
   const diagnostics: Diagnostic[] = []
   let statementCount = 0
 
+  /**
+   * Enumeration members, resolved globally: `Standby` is a name, not a Tag.
+   *
+   * Two enums may not claim the same name, and no Tag may be called by one, or
+   * an expression could mean two things and the checker would have to guess.
+   */
+  const enums = new Map<string, { readonly value: number; readonly owner: string }>()
+  for (const tag of tags) {
+    if (!tag.enum) continue
+    tag.enum.forEach((member, index) => {
+      const key = member.toUpperCase()
+      const existing = enums.get(key)
+      if (existing) {
+        diagnostics.push({
+          line: 1,
+          column: 1,
+          length: 1,
+          message: `'${member}' is a member of both '${existing.owner}' and '${tag.name}'. Enumeration members share one namespace: give it a name of its own.`,
+        })
+        return
+      }
+      if (byName.has(key)) {
+        diagnostics.push({
+          line: 1,
+          column: 1,
+          length: 1,
+          message: `Tag '${byName.get(key)?.name ?? member}' has the same name as a member of '${tag.name}'. Rename the Tag, or the member.`,
+        })
+        return
+      }
+      enums.set(key, { value: index, owner: tag.name })
+    })
+  }
+
   const report = (pos: PosLike, message: string): void => {
     diagnostics.push({ line: pos.line, column: pos.column, length: Math.max(pos.length, 1), message })
   }
 
+  /**
+   * A typo in a state name is the most common mistake in a state machine, and the
+   * fix is not guessable from "Unknown Tag". So the message goes looking for the
+   * nearest enumeration member and names the Tag it belongs to.
+   */
+  const nearest = (name: string): { readonly member: string; readonly owner: string } | null => {
+    const wanted = name.toUpperCase()
+    let best: { member: string; owner: string; distance: number } | null = null
+    for (const tag of tags) {
+      for (const member of tag.enum ?? []) {
+        const distance = editDistance(wanted, member.toUpperCase())
+        if (best === null || distance < best.distance) best = { member, owner: tag.name, distance }
+      }
+    }
+    if (best === null || best.distance > 2) return null
+    return { member: best.member, owner: best.owner }
+  }
+
   const unknown = (name: string, pos: PosLike): null => {
-    report(pos, `Unknown Tag '${name}'. Declare it in the Tag Table first.`)
+    const hint = nearest(name)
+    report(
+      pos,
+      hint === null
+        ? `Unknown Tag '${name}'. Declare it in the Tag Table first.`
+        : `Unknown name '${name}'. The nearest enumerated value is '${hint.member}', a member of '${hint.owner}'.`,
+    )
     return null
   }
 
@@ -165,7 +239,13 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
 
       case 'ref': {
         const tag = byName.get(expr.name.toUpperCase())
-        if (!tag) return unknown(expr.name, expr.pos)
+        if (!tag) {
+          // Not a Tag: it may be an enumeration member, which is a number with a
+          // name. Anything else is a typo, and the message says where to look.
+          const member = enums.get(expr.name.toUpperCase())
+          if (member) return { kind: 'literal', type: 'INT', value: member.value, pos: expr.pos }
+          return unknown(expr.name, expr.pos)
+        }
 
         let index: TypedExpr | undefined
         if (expr.index) {
@@ -374,11 +454,27 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
           report(selector.pos, `A CASE selector must be an INT or DINT, but this is ${label(selector.type)}.`)
           return []
         }
+        const resolved = statement.cases.map((entry) => {
+          const labels: number[] = []
+          for (const label of entry.labels) {
+            if (label.kind === 'number') {
+              labels.push(label.value)
+              continue
+            }
+            const member = enums.get(label.name.toUpperCase())
+            if (!member) {
+              unknown(label.name, label.pos)
+              continue
+            }
+            labels.push(member.value)
+          }
+          return { labels, body: checkStatements(entry.body) }
+        })
         return [
           {
             kind: 'case',
             selector,
-            cases: statement.cases.map((entry) => ({ labels: entry.labels, body: checkStatements(entry.body) })),
+            cases: resolved,
             otherwise: statement.otherwise ? checkStatements(statement.otherwise) : undefined,
             line: statement.line,
           },

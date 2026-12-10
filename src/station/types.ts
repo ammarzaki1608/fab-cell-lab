@@ -18,6 +18,19 @@ export interface TagDecl {
    * means 0, which is what a plain array Tag has always been here.
    */
   readonly arrayFrom?: number
+  /**
+   * The named values of an enumerated INT Tag, in declaration order: the first
+   * name is 0, the second is 1, and so on.
+   *
+   * IEC 61131-3 declares the enumeration as its own type (`TYPE E_State :
+   * (Idle, Busy); END_TYPE`) and reaches the members through it (`E_State.Idle`).
+   * This engine has no user-defined types yet, so the members are global names
+   * that the checker resolves to their number — the effect is the same, and a
+   * Program compares state names instead of magic numbers. Two consequences:
+   * member names must be unique across the whole Tag Table, and no Tag may be
+   * called by one.
+   */
+  readonly enum?: readonly string[]
   /** The value the field signal holds before anything drives it. Real I/O
       has a defined start state, and a Lab step must not have to guess it. */
   readonly initial?: TagValue

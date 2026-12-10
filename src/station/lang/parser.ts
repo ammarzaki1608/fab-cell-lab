@@ -1,4 +1,4 @@
-import type { BinaryOp, Expr, InstanceDecl, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
+import type { BinaryOp, CaseLabel, Expr, InstanceDecl, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
 import type { Diagnostic, FbType, TagType } from '../types'
 import { lex, LexError, parseTimeLiteral, type Token } from './lexer'
 
@@ -161,9 +161,13 @@ class Parser {
     return { kind: 'if', branches, otherwise, line: keyword.line }
   }
 
-  /** A CASE label is a whole number followed by ':' or ',' — the body ends where it starts. */
+  /**
+   * A CASE label is a whole number or an enumerated name, followed by ':' or
+   * ','. The body of the previous branch ends where the next label starts.
+   */
   private atCaseLabel(): boolean {
-    if (this.peek().kind !== 'intLiteral') return false
+    const kind = this.peek().kind
+    if (kind !== 'intLiteral' && kind !== 'ident') return false
     const next = this.peek(1)
     return next.kind === 'colon' || next.kind === 'comma'
   }
@@ -190,7 +194,7 @@ class Parser {
     const selector = this.parseExpr()
     this.expectKeyword('OF', "Expected 'OF' after the CASE selector")
 
-    const cases: { labels: number[]; body: Statement[] }[] = []
+    const cases: { labels: CaseLabel[]; body: Statement[] }[] = []
     let otherwise: Statement[] | undefined
 
     for (;;) {
@@ -208,10 +212,20 @@ class Parser {
         continue
       }
 
-      const labels: number[] = []
+      const labels: CaseLabel[] = []
       for (;;) {
-        const label = this.expectKind('intLiteral', 'Expected a whole number as a CASE label')
-        labels.push(Number(label.text))
+        const label = this.peek()
+        if (label.kind === 'intLiteral') {
+          this.next()
+          labels.push({ kind: 'number', value: Number(label.text) })
+        } else if (label.kind === 'ident') {
+          // A name, resolved against the Tag Table's enumerations when checked:
+          // 'CASE E10State OF Standby:' is the whole point of an enumerated Tag.
+          this.next()
+          labels.push({ kind: 'name', name: label.text, pos: label })
+        } else {
+          this.fail(label, 'Expected a whole number or an enumerated name as a CASE label')
+        }
         if (this.peek().kind === 'comma') {
           this.next()
           continue

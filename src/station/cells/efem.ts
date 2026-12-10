@@ -62,6 +62,54 @@ export const efemCell: CellConfig = {
     /** A carrier the robot may touch: mapped, not cross-slotted, not faulted. */
     { name: 'CarrierReady', type: 'BOOL', direction: 'output' },
 
+    // --- Host interface and SEMI E10 state (Lab 5) ------------------------
+    // The MES is a host, not a PLC: it writes requests and reads state. Every
+    // one of these is a level the host holds, because that is what a host sends
+    // — a bit that is on until the tool has done something about it.
+    { name: 'HostScheduled', type: 'BOOL', direction: 'input', initial: true },
+    { name: 'HostCarrierIn', type: 'BOOL', direction: 'input' },
+    { name: 'HostStartLot', type: 'BOOL', direction: 'input' },
+    { name: 'HostStopLot', type: 'BOOL', direction: 'input' },
+    { name: 'HostRecipe', type: 'INT', direction: 'input', initial: 1 },
+    {
+      name: 'HostMode',
+      type: 'INT',
+      direction: 'input',
+      initial: 0,
+      // 'Mode' on the end because enumeration members share one namespace: in
+      // IEC you would say 'E_HostMode.Engineering', and the type keeps them apart.
+      enum: ['ProductionMode', 'EngineeringMode', 'MaintenanceMode'],
+    },
+    { name: 'ResetBtn', type: 'BOOL', direction: 'input' },
+
+    /**
+     * The six SEMI E10 equipment states, which is what availability is counted
+     * against. Named rather than numbered: `E10State := Productive` reads as the
+     * sentence it is, and a wrong state name is a load error, not a lost hour.
+     */
+    {
+      name: 'E10State',
+      type: 'INT',
+      direction: 'output',
+      initial: 0,
+      enum: [
+        'NonScheduled',
+        'UnscheduledDowntime',
+        'ScheduledDowntime',
+        'Engineering',
+        'Standby',
+        'Productive',
+      ],
+    },
+    { name: 'RecipeLoaded', type: 'INT', direction: 'output', initial: 1 },
+    { name: 'ProcessTime', type: 'TIME', direction: 'output' },
+    { name: 'WaferTarget', type: 'INT', direction: 'output', initial: 25 },
+    { name: 'LotActive', type: 'BOOL', direction: 'output' },
+    { name: 'LotsDone', type: 'INT', direction: 'output' },
+    { name: 'Faulted', type: 'BOOL', direction: 'output' },
+    /** Why the tool will not start a lot, visible where the host can ask. */
+    { name: 'StartPermissive', type: 'BOOL', direction: 'output' },
+
     // --- E84 handoff, active side (driven by the Cell) ---------------------
     { name: 'VALID', type: 'BOOL', direction: 'input' },
     { name: 'CS_0', type: 'BOOL', direction: 'input' },

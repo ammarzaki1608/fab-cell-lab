@@ -215,3 +215,124 @@ describe('Typed Structured Text: diagnostics point at the mistake', () => {
     expect(result.ok && result.program.statementCount).toBe(4)
   })
 })
+
+describe('Typed Structured Text: enumerated values', () => {
+  /** The same cell, plus one enumerated INT Tag the way SEMI E10 needs it. */
+  const enumTags: readonly TagDecl[] = [
+    ...tags,
+    {
+      name: 'E10State',
+      type: 'INT',
+      direction: 'output',
+      enum: ['NonScheduled', 'UnscheduledDowntime', 'ScheduledDowntime', 'Engineering', 'Standby', 'Productive'],
+    },
+    { name: 'Mode', type: 'INT', direction: 'input', enum: ['Production', 'Maintenance'] },
+  ]
+  const enumCell: CellConfig = { name: 'enums', tags: enumTags, mechanisms: [], scanPeriodMs: 10, substepMs: 1 }
+  const run = (source: string) => {
+    const station = createStation(enumCell)
+    const result = station.load(source)
+    if (!result.ok) throw new Error(result.diagnostics.map((d) => `${d.line}: ${d.message}`).join('\n'))
+    station.step(1)
+    return station
+  }
+  const rejected = (source: string) => {
+    const station = createStation(enumCell)
+    const result = station.load(source)
+    if (result.ok) throw new Error('expected diagnostics, but the program loaded')
+    return result.diagnostics
+  }
+
+  it('numbers the members in declaration order, from 0', () => {
+    expect(run('E10State := NonScheduled;').read('E10State')).toBe(0)
+    expect(run('E10State := Standby;').read('E10State')).toBe(4)
+    expect(run('E10State := Productive;').read('E10State')).toBe(5)
+  })
+
+  it('compares a member against the Tag, both ways round', () => {
+    const station = run('E10State := Engineering; Flag := E10State = Engineering;\nE10State := Standby;\nFlag := Flag OR Standby = E10State;')
+    expect(station.read('Flag')).toBe(true)
+  })
+
+  it('accepts members as CASE labels', () => {
+    const station = run(`E10State := Standby;
+CASE E10State OF
+  NonScheduled:
+    Count := 1;
+  Standby:
+    Count := 4;
+  Productive:
+    Count := 5;
+END_CASE;`)
+    expect(station.read('Count')).toBe(4)
+  })
+
+  it('mixes members and numbers in one CASE label list', () => {
+    const station = run(`E10State := 4;
+CASE E10State OF
+  NonScheduled, 3, Standby:
+    Count := 9;
+ELSE
+  Count := 0;
+END_CASE;`)
+    expect(station.read('Count')).toBe(9)
+  })
+
+  it('resolves members case-insensitively, like Tag names', () => {
+    expect(run('E10State := standby;').read('E10State')).toBe(4)
+    expect(run('E10State := STANDBY;').read('E10State')).toBe(4)
+  })
+
+  it('refuses a name that is neither a Tag nor a member, and says which it looked for', () => {
+    const [diagnostic] = rejected('E10State := Standb;')
+    expect(diagnostic?.message).toContain('Standb')
+    expect(diagnostic?.message).toContain('E10State')
+    // The hint has to name a member that does exist: that is the whole point of
+    // writing an enumeration down.
+    expect(diagnostic?.message).toContain('Standby')
+  })
+
+  it('refuses two enums that claim the same member name, and names both', () => {
+    const clash: CellConfig = {
+      name: 'clash',
+      tags: [
+        { name: 'A', type: 'INT', direction: 'output', enum: ['Idle', 'Busy'] },
+        { name: 'B', type: 'INT', direction: 'output', enum: ['Idle', 'Done'] },
+      ],
+      mechanisms: [],
+      scanPeriodMs: 10,
+      substepMs: 1,
+    }
+    const result = createStation(clash).load('A := Idle;')
+    if (result.ok) throw new Error('expected the duplicate member to be refused')
+    const message = result.diagnostics.map((d) => d.message).join(' ')
+    // 'Idle := 0' twice makes every later use a guess, so it is refused at load.
+    expect(message).toContain('Idle')
+    expect(message).toContain('A')
+    expect(message).toContain('B')
+  })
+
+  it('refuses a Tag that has the same name as an enum member', () => {
+    // Otherwise 'Standby' means two things and the checker has to pick one.
+    const clash: CellConfig = {
+      name: 'clash2',
+      tags: [
+        { name: 'E10State', type: 'INT', direction: 'output', enum: ['Standby', 'Productive'] },
+        { name: 'Standby', type: 'BOOL', direction: 'input' },
+      ],
+      mechanisms: [],
+      scanPeriodMs: 10,
+      substepMs: 1,
+    }
+    const result = createStation(clash).load('E10State := Productive;')
+    if (result.ok) throw new Error('expected the name clash to be refused')
+    const message = result.diagnostics.map((d) => d.message).join(' ')
+    expect(message).toContain('Standby')
+    expect(message).toContain('E10State')
+  })
+
+  it('still rejects a BOOL where an INT member belongs', () => {
+    const [diagnostic] = rejected('Flag := Standby;')
+    expect(diagnostic?.message).toContain('BOOL')
+  })
+})

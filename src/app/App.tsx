@@ -13,6 +13,7 @@ import {
 } from '../station'
 import { Editor } from './Editor'
 import { LabPanel } from './LabPanel'
+import { MESPanel } from './MESPanel'
 import { browserStore, loadProgress, saveProgress } from './progress'
 import { Scene } from './Scene'
 import { CAMERA_PRESETS, type CameraPreset } from './scene/cameras'
@@ -281,6 +282,11 @@ export default function App() {
       </section>
 
       <section className="pane pane--right">
+        {/* The panel belongs to the Lab that teaches the host interface, not to
+            every Lab whose Cell happens to carry the Tags. */}
+        {LAB.mes && (
+          <MESPanel tags={CELL.tags} values={values} onSetInput={station.setInput} />
+        )}
         <h2>Tags</h2>
         <table>
           <thead>

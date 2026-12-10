@@ -90,6 +90,31 @@ export function problemsIn(source) {
   return problems
 }
 
+/**
+ * ADR-0006: the MES is a different computer with a different owner, and the only
+ * thing it shares with the tool is Tags. So the panel may read the values it is
+ * given and write host requests, and it may not reach into the Station: one
+ * runtime import would hand it the Cell, the mechanisms and every Tag.
+ *
+ * Type-only imports are fine. A type is not a back door.
+ */
+export function mesProblemsIn(source) {
+  const code = stripProse(source, { keepStrings: true })
+  const problems = []
+  const statements = [
+    ...code.matchAll(/import\s+(type\s+)?[^'"]*?from\s+['"]([^'"]+)['"]/g),
+    ...code.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm),
+    ...code.matchAll(/export\s+[^'"]*?from\s+['"]([^'"]+)['"]/g),
+  ]
+  for (const statement of statements) {
+    const isTypeOnly = statement[1]?.trim() === 'type'
+    const specifier = statement[2] ?? statement[1]
+    if (isTypeOnly || typeof specifier !== 'string') continue
+    if (/(^|\/)station(\/|$)/.test(specifier)) problems.push(`imports the Station at runtime ('${specifier}')`)
+  }
+  return problems
+}
+
 function walk(dir) {
   const out = []
   for (const name of readdirSync(dir)) {
@@ -108,12 +133,17 @@ function main() {
     }
   }
 
+  const mes = join(ROOT, 'src/app/MESPanel.tsx')
+  for (const problem of mesProblemsIn(readFileSync(mes, 'utf8'))) {
+    problems.push(`src/app/MESPanel.tsx: ${problem}`)
+  }
+
   if (problems.length > 0) {
     console.error('Layer rule violated (ADR-0001: the Station must stay headless):')
     for (const problem of problems) console.error(`  - ${problem}`)
     process.exit(1)
   }
-  console.log('Layer rule OK: src/station is headless.')
+  console.log('Layer rule OK: src/station is headless, and the MES panel cannot reach it.')
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main()

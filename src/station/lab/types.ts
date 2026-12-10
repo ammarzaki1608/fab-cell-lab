@@ -54,6 +54,11 @@ export interface Lab {
   readonly briefing: readonly string[]
   /** Tags the learner may read or write. Derived from the Cell, shown in the UI. */
   readonly allowedTags: readonly string[]
+  /**
+   * Whether the MES panel belongs on screen. Declared, not inferred: the panel is
+   * the host, and a host is only a lesson once a Lab is about the host interface.
+   */
+  readonly mes?: boolean
   readonly cell: CellConfig
   readonly starting: string
   readonly reference: string

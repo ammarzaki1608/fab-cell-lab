@@ -14,5 +14,5 @@ export type {
 } from './types'
 export { efemCell } from './cells/efem'
 export { FULL_FOUP, foupOf, withFoup, type FoupContent } from './cells/foup'
-export { LABS, findLab, lab1, lab2, lab3, lab4, gradeLab, failingSteps } from './lab'
+export { LABS, findLab, lab1, lab2, lab3, lab4, lab5, gradeLab, failingSteps } from './lab'
 export type { Expectation, Lab, LabCase, LabCaseResult, LabFailure, LabGrade, LabStep } from './lab'

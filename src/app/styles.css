@@ -229,3 +229,59 @@ button.primary:hover { background: #2a7ff5; }
   white-space: nowrap;
   letter-spacing: 0.02em;
 }
+
+/* The MES panel: the host's window onto the tool. Deliberately a different
+   visual family from the Tag table — it is another computer, owned by another
+   group, and the seven-segment feel of a fab terminal is the point. */
+.mes {
+  border: 1px solid #21262d; border-radius: 8px; padding: 10px;
+  margin-bottom: 16px; background: linear-gradient(180deg, #10161d, #0d1117);
+}
+.mes__head { display: flex; align-items: baseline; justify-content: space-between; }
+.mes__head h2 { margin: 0; }
+.mes__host {
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #58a6ff; border: 1px solid rgba(88, 166, 255, 0.4);
+  border-radius: 999px; padding: 1px 7px;
+}
+.mes__state {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 8px 0; padding: 8px 10px; border-radius: 6px;
+  border-left: 3px solid currentColor; background: rgba(255, 255, 255, 0.03);
+}
+.mes__state-name { font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
+.mes__state-code { font-family: ui-monospace, monospace; font-size: 11px; opacity: 0.7; }
+.mes__state--productive { color: #4ade80; }
+.mes__state--standby { color: #58a6ff; }
+.mes__state--down { color: #f87171; }
+.mes__state--engineering { color: #d2a8ff; }
+.mes__state--nonscheduled { color: #8b949e; }
+
+.mes__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 0 0 8px; }
+.mes__facts div { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; }
+.mes__facts dt { color: #8b949e; }
+.mes__facts dd { margin: 0; font-family: ui-monospace, monospace; color: #c9d1d9; }
+
+.mes h3 {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: #6e7681; margin: 8px 0 4px; font-weight: 600;
+}
+.mes__row { display: flex; gap: 4px; flex-wrap: wrap; }
+.mes__pick {
+  flex: 1; padding: 4px 6px; font-size: 11px; border-radius: 4px;
+  border: 1px solid #30363d; background: #161b22; color: #c9d1d9; cursor: pointer;
+}
+.mes__pick--on { border-color: #58a6ff; background: rgba(88, 166, 255, 0.16); color: #e6edf3; }
+.mes__switches { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.mes__switch {
+  display: flex; align-items: center; gap: 6px; padding: 4px 6px; font-size: 11px;
+  border-radius: 4px; border: 1px solid #30363d; background: #161b22; color: #8b949e; cursor: pointer;
+}
+.mes__switch--on { border-color: #3fb950; color: #e6edf3; background: rgba(63, 185, 80, 0.14); }
+.mes__dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #30363d; flex: none;
+}
+.mes__switch--on .mes__dot { background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+.mes__permissive { margin: 8px 0 0; font-size: 11px; color: #f0b429; }
+.mes__permissive--ok { color: #4ade80; }
+.mes__blocking { margin: 4px 0 0; padding-left: 16px; font-size: 11px; color: #8b949e; line-height: 1.45; }

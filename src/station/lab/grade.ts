@@ -182,6 +182,8 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
         if (expect.kind === 'neverWhile') {
           const scans = Math.max(1, Math.round(expect.forMs / scanPeriod))
           for (let index = 0; index < scans; index += 1) {
+            const faulted = faultResult()
+            if (faulted) return faulted
             const guarded = same(station.read(expect.whileTag), expect.whileValue)
             const actual = station.read(expect.tag)
             if (guarded && same(actual, expect.value)) {

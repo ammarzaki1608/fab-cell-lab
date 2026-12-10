@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { problemsIn, stripProse } from './check-layers.mjs'
+import { mesProblemsIn, problemsIn, stripProse } from './check-layers.mjs'
 
 describe('Layer rule: the Station stays headless', () => {
   it('flags a DOM global used by code', () => {
@@ -23,6 +23,15 @@ describe('Layer rule: the Station stays headless', () => {
   it('is not fooled by a local variable that merely contains the word', () => {
     expect(problemsIn('const windowSize = 3')).toEqual([])
     expect(problemsIn('const mydocument = {}')).toEqual([])
+  })
+
+  it('keeps the MES panel out of the Station', () => {
+    // ADR-0006: the host reads Tags, and nothing else.
+    expect(mesProblemsIn("import { createStation } from '../station'")).not.toEqual([])
+    expect(mesProblemsIn("import { efemCell, type Station } from '../station'")).not.toEqual([])
+    expect(mesProblemsIn("export { lab1 } from '../station'")).not.toEqual([])
+    expect(mesProblemsIn("import type { TagDecl, TagValue } from '../station'")).toEqual([])
+    expect(mesProblemsIn("import { readMes } from './mes'")).toEqual([])
   })
 
   it('strips prose without moving the code around', () => {

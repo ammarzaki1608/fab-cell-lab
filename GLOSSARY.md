@@ -170,6 +170,34 @@ _Avoid_: config, profile
 The fake host that issues carrier-in, recipe-select and start-lot and reads the **E10 State**, all through **Tags**. Not SECS/GEM.
 _Avoid_: host, SECS, MES (alone)
 
+**Host**:
+The computer outside the **Tool** that schedules it: it writes requests and reads reports, and owns nothing else. In this lab the **MES Panel** is the host, and it has no way to reach the **Station**.
+_Avoid_: MES (as a synonym for the panel), server, backend
+
+**Host Request**:
+A **Tag** the host writes to ask for something — carrier-in, start lot, stop lot, a recipe, a mode. A level the host holds, not a message, and not a command the **Tool** may ignore.
+_Avoid_: command (alone), order
+
+**Start Permissive**:
+The set of conditions under which a **Lot** may begin — carrier ready, host asked for this carrier, wafers match the **Recipe**, nothing faulted — kept in a **Tag** so the host can see which one is blocking.
+_Avoid_: interlock (an interlock *prevents motion*; a permissive *allows a start*), enable
+
+**Enumerated Tag** (enum):
+An `INT` **Tag** carrying named values (`enum: ['Standby', 'Productive', …]`), so a **Program** compares state names instead of magic numbers. The member names share one namespace with each other and may not collide with a **Tag** name.
+_Avoid_: constant, define, symbolic value
+
+**Availability**:
+Productive time divided by total time, which is the number the six **E10 State**s exist to make summable. A tool that reports two states at once cannot be summed, and one that reports the wrong state sums wrong.
+_Avoid_: uptime, OEE (OEE is availability × performance × quality)
+
+**Unscheduled Downtime**:
+Time the **Tool** is down and did not plan to be — a fault, a crash, an **E-Stop**. Counts against **Availability**, and must never be booked as **Standby**.
+_Avoid_: fault (a fault *causes* downtime), breakdown
+
+**Scheduled Downtime**:
+Time the **Tool** is down on purpose: maintenance, a setup, an engineering change. Booked as its own **E10 State**, not as **Standby**, or planned work inflates **Availability**.
+_Avoid_: maintenance time, planned stop
+
 **SCADA**:
 The supervisory tab: alarm banner with acknowledge, trends, event log and **E10 State** timeline.
 _Avoid_: HMI (HMI is the operator buttons and lamps)

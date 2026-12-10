@@ -55,6 +55,11 @@ export interface InstanceDecl {
   readonly pos: Pos
 }
 
+/** A CASE label is a number, or a name the checker resolves (an enum member). */
+export type CaseLabel =
+  | { readonly kind: 'number'; readonly value: number }
+  | { readonly kind: 'name'; readonly name: string; readonly pos: Pos }
+
 export type Statement =
   | {
       readonly kind: 'call'
@@ -73,7 +78,7 @@ export type Statement =
   | {
       readonly kind: 'case'
       readonly selector: Expr
-      readonly cases: readonly { readonly labels: readonly number[]; readonly body: readonly Statement[] }[]
+      readonly cases: readonly { readonly labels: readonly CaseLabel[]; readonly body: readonly Statement[] }[]
       readonly otherwise?: readonly Statement[] | undefined
       readonly line: number
     }
