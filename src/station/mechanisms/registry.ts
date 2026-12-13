@@ -3,6 +3,7 @@ import { createFoupMapper } from './foupMapper'
 import { createOhtHandoff } from './ohtHandoff'
 import { createWaferTransfer, type TransferStation } from './waferTransfer'
 import { createTwoPosition } from './twoPosition'
+import { VACUUM_DEFAULTS, createVacuum } from './vacuum'
 
 const numberOr = (value: unknown, fallback: number): number =>
   typeof value === 'number' ? value : fallback
@@ -73,6 +74,35 @@ export function createMechanism(config: MechanismConfig): Mechanism {
         alignMs: numberOr(config.alignMs, 700),
         portWafers: numberOr(config.portWafers, 0),
       })
+    case 'vacuum': {
+      const d = VACUUM_DEFAULTS
+      return createVacuum({
+        id: config.id,
+        volumeLitres: numberOr(config.volumeLitres, d.volumeLitres),
+        pumpSpeedLps: numberOr(config.pumpSpeedLps, d.pumpSpeedLps),
+        basePressureMbar: numberOr(config.basePressureMbar, d.basePressureMbar),
+        gasSccm: numberOr(config.gasSccm, d.gasSccm),
+        sccmToMbarLitres: numberOr(config.sccmToMbarLitres, d.sccmToMbarLitres),
+        pumpSpinUpMs: numberOr(config.pumpSpinUpMs, d.pumpSpinUpMs),
+        gasRampMs: numberOr(config.gasRampMs, d.gasRampMs),
+        throttleLagMs: numberOr(config.throttleLagMs, d.throttleLagMs),
+        filterMs: numberOr(config.filterMs, d.filterMs),
+        startPressureMbar: numberOr(config.startPressureMbar, d.startPressureMbar),
+        gaugeSpanMbar: numberOr(config.gaugeSpanMbar, d.gaugeSpanMbar),
+        gaugeCounts: numberOr(config.gaugeCounts, d.gaugeCounts),
+        gaugeLiveZero: numberOr(config.gaugeLiveZero, d.gaugeLiveZero),
+        pressureTag: tagOr(config.pressureTag, 'ChamberPressure'),
+        rawTag: tagOr(config.rawTag, 'PressureRaw'),
+        pumpCommandTag: tagOr(config.pumpCommandTag, 'PumpCmd'),
+        pumpSpeedTag: tagOr(config.pumpSpeedTag, 'PumpSpeed'),
+        pumpReadyTag: tagOr(config.pumpReadyTag, 'PumpReady'),
+        pumpFaultTag: tagOr(config.pumpFaultTag, 'PumpFault'),
+        gasCommandTag: tagOr(config.gasCommandTag, 'GasOn'),
+        gasFlowTag: tagOr(config.gasFlowTag, 'GasFlow'),
+        throttleCommandTag: tagOr(config.throttleCommandTag, 'ThrottleCmd'),
+        throttlePositionTag: tagOr(config.throttlePositionTag, 'ThrottlePosition'),
+      })
+    }
     default:
       throw new Error(`Unknown Mechanism kind '${config.kind}'`)
   }

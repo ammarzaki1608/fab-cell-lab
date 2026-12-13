@@ -261,6 +261,72 @@ _Avoid_: maintenance time, planned stop
 The supervisory tab: alarm banner with acknowledge, trends, event log and **E10 State** timeline.
 _Avoid_: HMI (HMI is the operator buttons and lamps)
 
+**Analog Input**:
+A **Tag** carrying a measured value as counts from an input card rather than as engineering units: `PressureRaw` is one. The card knows nothing about millibar.
+_Avoid_: sensor value, raw signal (say which card it came from)
+
+**Count**:
+The integer an analog card produces. Here 0…27648 over 0…20 mA, which is a Siemens-style module. Counts are the card's language, not the process's.
+_Avoid_: units, steps, digits
+
+**Live Zero**:
+The 4 mA a 4–20 mA transmitter draws at zero of its range, so the card reads 5530 counts, not 0, at zero pressure. It makes the scale an offset *and* a span, and it makes a broken wire (0 counts) distinguishable from a real zero.
+_Avoid_: offset (an offset is one term of the scale; live zero is why it exists)
+
+**Scaling**:
+Converting counts to engineering units in the **Program**: `(REAL(PressureRaw) - 5530.0) * 10.0 / 22118.0`. The **PLC** does it, not the card and not the simulator — that is the point of the Lab.
+_Avoid_: calibration (calibration is a physical adjustment), conversion
+
+**Process Variable** (PV):
+The measurement a loop regulates, in engineering units: `PressureMbar`. The `IN` of a **PID**.
+_Avoid_: measurement (generic), feedback (feedback is the concept, the PV is the number)
+
+**Setpoint** (SP):
+The value the **Process Variable** should hold: `PressureSetpoint`. Same units as the PV, which is why a units error shows up as a loop that never settles.
+_Avoid_: target, goal, recipe (a **Recipe** is a preset that contains a setpoint)
+
+**PID**:
+The three-term controller **Function Block**: proportional on the error, integral on the error over time, derivative on the *measurement*. Members `OUT`, `ERR`, `TERM_P`, `TERM_I`, `TERM_D`, `SAT`.
+_Avoid_: controller (generic), regulator
+
+**Proportional Band / Gain** (`KP`):
+Output units per unit of error. Large gain is fast and abrupt; small gain is slow and leaves an **offset** that only the integral can remove.
+_Avoid_: sensitivity, aggressiveness
+
+**Integral Time** (`TI`):
+Seconds in which the integral term repeats the proportional contribution. `TI := 0` disables the integral. On this plant it — not `KP` — governs **overshoot**.
+_Avoid_: reset (the old panel word for it), I-time
+
+**Derivative Time** (`TD`):
+Seconds of look-ahead. It acts on the measurement, never on the error, so a setpoint change does not reach the valve as a spike.
+_Avoid_: rate (a rate is what it computes, not what it is)
+
+**Reverse Acting** (`REV`):
+The loop's output falls as the measurement rises. A **Throttle Valve** is reverse acting: opening it lowers the pressure. The `PID` says so with `REV := TRUE` instead of a hidden minus sign in the gain.
+_Avoid_: inverted, negative gain
+
+**Bumpless Transfer**:
+Handing a valve from manual to automatic without moving it: the **PID** parks its integral where the manual output already is, so the first automatic scan commands the same position.
+_Avoid_: smooth transfer, no-bump (say how: the integral is parked)
+
+**Anti-windup**:
+Holding the integral inside the range the output can actually use, so a loop pinned at a limit comes off it on the next scan instead of winding for a minute. `SAT` reports that the loop is at a stop.
+_Avoid_: integral clamp (that is the mechanism, anti-windup is the reason), saturation
+
+**Throttle Valve**:
+The butterfly between chamber and pump whose conductance falls with the square of its travel. The **PID**'s actuator, and the reason 100 % is a slow pumpdown and 30 % is a millibar.
+_Avoid_: gate valve (**Slit Valve**), damper
+
+**Pumpdown**:
+The transient from rough vacuum to process pressure, `dp/dt = (Q − S·p)/V`. Its time constant is `V / S_eff`; it is what a **Program** must wait through before a loop is worth closing.
+_Avoid_: evacuation, pump out
+
+**Overshoot**:
+Passing the **Setpoint** before settling. Graded by a ceiling **Test Case** because a chamber that overshoots etches a wafer at the wrong pressure for as long as it takes to come back.
+_Avoid_: spike, excursion (an excursion is any departure, an overshoot passed the setpoint)
+
+**Appendix: the measured tuning table** — for this plant, `KP := 60, TI := 2.0` settles inside ±0.015 mbar in 12.2 s with a 0.306 peak. Full table, and the mistakes each shape makes, in `docs/chamber-pressure.md`.
+
 ## Function block (FB)
 
 A named piece of logic with its own memory, called from a Program. `TON` is a

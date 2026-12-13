@@ -54,7 +54,7 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
     scan: station.scanCount(),
     simTimeMs: station.simTimeMs(),
     tag: 'index' in expect && expect.index !== undefined ? `${expect.tag}[${expect.index}]` : expect.tag,
-    expected: render(expect.value),
+    expected: render('value' in expect ? expect.value : expect.limit),
     actual: render(actual),
     message,
   })
@@ -208,6 +208,127 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
                 `${step.label} — it never happened within ${expect.withinMs} ms (${scans} Scans)`,
               ),
             }
+          }
+          continue
+        }
+
+        if (expect.kind === 'approaches') {
+          const readNumber = (): number | null => {
+            const value = station.read(expect.tag)
+            return typeof value === 'number' ? value : null
+          }
+          const inBand = (value: number | null): boolean =>
+            value !== null && Math.abs(value - expect.value) <= expect.tolerance
+
+          const scans = Math.max(1, Math.round(expect.withinMs / scanPeriod))
+          let arrivedAt: number | null = null
+          let closest: number | null = null
+          for (let index = 0; index < scans; index += 1) {
+            const faulted = faultResult()
+            if (faulted) return faulted
+            const value = readNumber()
+            if (value !== null && (closest === null || Math.abs(value - expect.value) < Math.abs(closest - expect.value))) {
+              closest = value
+            }
+            if (inBand(value)) {
+              arrivedAt = station.scanCount()
+              break
+            }
+            station.step(1)
+          }
+
+          const faulted = faultResult()
+          if (faulted) return faulted
+
+          if (arrivedAt === null) {
+            return {
+              id: testCase.id,
+              title: testCase.title,
+              passed: false,
+              scans: station.scanCount(),
+              failure: {
+                caseId: testCase.id,
+                scan: station.scanCount(),
+                simTimeMs: station.simTimeMs(),
+                tag: expect.tag,
+                expected: `${render(expect.value)} ± ${render(expect.tolerance)}`,
+                actual: closest === null ? 'not a number' : render(closest),
+                message: `${step.label} — it never got within ${render(expect.tolerance)} of ${render(expect.value)} in ${expect.withinMs} ms`,
+              },
+            }
+          }
+
+          // "Settled" is a second claim: holding the band is what a loop is for.
+          const holdScans = Math.max(0, Math.round((expect.forMs ?? 0) / scanPeriod))
+          for (let index = 0; index < holdScans; index += 1) {
+            const faultedInside = faultResult()
+            if (faultedInside) return faultedInside
+            const value = readNumber()
+            if (!inBand(value)) {
+              return {
+                id: testCase.id,
+                title: testCase.title,
+                passed: false,
+                scans: station.scanCount(),
+                failure: {
+                  caseId: testCase.id,
+                  scan: station.scanCount(),
+                  simTimeMs: station.simTimeMs(),
+                  tag: expect.tag,
+                  expected: `between ${render(expect.value - expect.tolerance)} and ${render(expect.value + expect.tolerance)}`,
+                  actual: value === null ? 'not a number' : render(value),
+                  message: `${step.label} — it arrived, then left the band ${station.scanCount() - arrivedAt} Scans later`,
+                },
+              }
+            }
+            station.step(1)
+          }
+          continue
+        }
+
+        if (expect.kind === 'max') {
+          const scans = Math.max(1, Math.round(expect.forMs / scanPeriod))
+          let highest: number | null = null
+          for (let index = 0; index < scans; index += 1) {
+            const faulted = faultResult()
+            if (faulted) return faulted
+            const value = station.read(expect.tag)
+            if (typeof value !== 'number') {
+              return {
+                id: testCase.id,
+                title: testCase.title,
+                passed: false,
+                scans: station.scanCount(),
+                failure: {
+                  caseId: testCase.id,
+                  scan: station.scanCount(),
+                  simTimeMs: station.simTimeMs(),
+                  tag: expect.tag,
+                  expected: `a number no higher than ${render(expect.limit)}`,
+                  actual: render(value),
+                  message: `${step.label} — '${expect.tag}' is not a number, so it has no ceiling`,
+                },
+              }
+            }
+            if (highest === null || value > highest) highest = value
+            if (value > expect.limit) {
+              return {
+                id: testCase.id,
+                title: testCase.title,
+                passed: false,
+                scans: station.scanCount(),
+                failure: {
+                  caseId: testCase.id,
+                  scan: station.scanCount(),
+                  simTimeMs: station.simTimeMs(),
+                  tag: expect.tag,
+                  expected: `never above ${render(expect.limit)}`,
+                  actual: render(value),
+                  message: `${step.label} — it went over the ceiling at Scan ${station.scanCount()}`,
+                },
+              }
+            }
+            station.step(1)
           }
           continue
         }

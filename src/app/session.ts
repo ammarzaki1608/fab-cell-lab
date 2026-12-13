@@ -18,6 +18,10 @@ interface Replay {
   stuck: boolean
   /** A "must stay" check saw the wrong value; reported when its window ends. */
   violated: boolean
+  /** An "approaches" check has been inside its band at least once. */
+  reached: boolean
+  /** How much longer it has to stay inside the band before the check is met. */
+  settleMs: number
 }
 
 export interface SessionState {
@@ -71,7 +75,8 @@ export function createSession(station: Station): Session {
     if (step.kind !== 'check') return 0
     const expect = step.expect
     if (expect.kind === 'becomes') return expect.withinMs
-    if (expect.kind === 'stays' || expect.kind === 'neverWhile') return expect.forMs
+    if (expect.kind === 'approaches') return expect.withinMs + (expect.forMs ?? 0)
+    if (expect.kind === 'stays' || expect.kind === 'neverWhile' || expect.kind === 'max') return expect.forMs
     return 0
   }
 
@@ -131,6 +136,40 @@ export function createSession(station: Station): Session {
           // moment the guarded Tag comes up inside it, the replay has its answer.
           const guarded = same(station.read(expect.whileTag), expect.whileValue)
           if (guarded && same(actual, expect.value)) {
+            state.stuck = true
+            running = false
+            return
+          }
+          if (state.waitMs <= 0) state.index += 1
+          else return
+        } else if (expect.kind === 'approaches') {
+          // A number arriving is one claim; a number staying is another. The
+          // replay holds the band for the whole settle window, so a loop that
+          // sails through the setpoint on its way somewhere else is visibly
+          // still hunting when the check is judged.
+          const inBand = typeof actual === 'number' && Math.abs(actual - expect.value) <= expect.tolerance
+          if (inBand) {
+            if (!state.reached) {
+              state.reached = true
+              state.settleMs = expect.forMs ?? 0
+            } else {
+              state.settleMs -= advancedMs
+            }
+            if (state.settleMs > 0) return
+            state.index += 1
+          } else if (state.reached) {
+            state.stuck = true
+            running = false
+            return
+          } else if (state.waitMs <= 0) {
+            state.stuck = true
+            running = false
+            return
+          } else {
+            return
+          }
+        } else if (expect.kind === 'max') {
+          if (typeof actual === 'number' && actual > expect.limit) {
             state.stuck = true
             running = false
             return
@@ -237,6 +276,8 @@ export function createSession(station: Station): Session {
             label: null,
             stuck: false,
             violated: false,
+            reached: false,
+            settleMs: 0,
           }
           running = false
           // Replay runs on a slowed clock: the point is to watch the machine

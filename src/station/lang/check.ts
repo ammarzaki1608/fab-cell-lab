@@ -140,8 +140,19 @@ export function promote(left: ScalarType, right: ScalarType): ScalarType {
 }
 
 export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram {
+  /**
+   * A hidden Tag is the simulator's own record of the process — the chamber's
+   * true pressure, say — and it is deliberately outside the Program's
+   * vocabulary: a Program that could read it would skip the card and the scale,
+   * which is the whole Lesson. It is kept in `knownTags` so the refusal can say
+   * *why* it is not there instead of calling it a typo.
+   */
   const byName = new Map<string, TagDecl>()
-  for (const tag of tags) byName.set(tag.name.toUpperCase(), tag)
+  const knownTags = new Map<string, TagDecl>()
+  for (const tag of tags) {
+    knownTags.set(tag.name.toUpperCase(), tag)
+    if (tag.hidden !== true) byName.set(tag.name.toUpperCase(), tag)
+  }
 
   const diagnostics: Diagnostic[] = []
   let statementCount = 0
@@ -210,6 +221,17 @@ export function check(ast: ProgramAst, tags: readonly TagDecl[]): CheckedProgram
   }
 
   const unknown = (name: string, pos: PosLike): null => {
+    // A hidden Tag is not a typo: it exists, and the reason a Program cannot see
+    // it is the lesson. Say that, rather than sending the learner to the table.
+    const hidden = knownTags.get(name.toUpperCase())
+    if (hidden?.hidden) {
+      report(
+        pos,
+        hidden.hiddenNote ??
+          `'${hidden.name}' is hidden: it is the simulator's record of the process itself, not a signal. Read the instrument instead.`,
+      )
+      return null
+    }
     const hint = nearest(name)
     report(
       pos,

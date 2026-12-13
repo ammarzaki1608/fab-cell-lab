@@ -44,11 +44,18 @@ Register it in `src/station/lab/index.ts` — `LABS` is in teaching order.
 | `check` + `becomes` | Assert a Tag reaches a value within a window; fails with the Scan it gave up on. |
 | `check` + `stays` | Assert a Tag holds a value for a whole window; fails on the Scan it changed. |
 | `check` + `neverWhile` | A guard: while `whileTag` holds `whileValue`, `tag` must never hold `value`, over the whole window. The only Expectation that can fail a Program which does the right things in the wrong order — use it for every interlock (see `docs/sequence-logic.md`). |
+| `check` + `approaches` | An analog claim: `tag` comes within `tolerance` of `value` within `withinMs`, and — with `forMs` — stays inside that band for the whole window. The failure says whether it never arrived or arrived and then left. |
+| `check` + `max` | A ceiling: `tag` never exceeds `limit` over `forMs`. Use it for a process window's upper bound, so a Program that lands on the setpoint by overshooting it is still wrong. |
 
 `when` is a step, not a Check: it settles *when* the Case acts, so a slow
 mechanism (a 1.1 s robot move) does not turn every Case that follows into a race
 against a wall-clock guess. It has a deadline, so a Program that never arrives is
 a failure rather than a slow Case.
+
+The analog pair needs one habit: `approaches` without `forMs` only means the value
+passed through the band, and a pumpdown passes through everything on its way down.
+Put a `when` before it — "wait until the Program admits gas" — or give it a
+`forMs`, or the Case will grade a transient as a settle.
 
 `stays` is the one that catches real bugs. A check-at-the-end grader passes a
 Program that pulses an output on for one Scan; `stays` does not. `neverWhile` is

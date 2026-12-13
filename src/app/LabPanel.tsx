@@ -49,7 +49,7 @@ export function LabPanel(props: LabPanelProps) {
       {lab.cases[0] !== undefined && (
         <p className="lab__hint">
           New here? <strong>Watch the reference run</strong> loads the worked solution and plays{' '}
-          <em>{lab.cases[0].title}</em> in the 3D view at quarter speed.
+          <em>{lab.cases[0].title}</em> in the 3D view at half speed.
         </p>
       )}
 

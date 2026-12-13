@@ -183,6 +183,44 @@ export const efemCell: CellConfig = {
     { name: 'U_REQ', type: 'BOOL', direction: 'output' },
     { name: 'READY', type: 'BOOL', direction: 'output' },
     { name: 'HO_AVBL', type: 'BOOL', direction: 'output' },
+
+    // --- Process gas, pump and throttle (Lab 7) ---------------------------
+    /**
+     * The gauge's signal: counts of a 4–20 mA input, 0–27648, over a 0–10 mbar
+     * span. This is all a PLC ever gets from a pressure gauge, and turning it
+     * into millibar is the learner's job.
+     */
+    { name: 'PressureRaw', type: 'INT', direction: 'input', initial: 18801 },
+    /**
+     * What the chamber is really at. The renderer's gauge and the Test Cases
+     * need it; a Program does not, and is told so if it asks.
+     */
+    {
+      name: 'ChamberPressure',
+      type: 'REAL',
+      direction: 'input',
+      initial: 6,
+      hidden: true,
+      hiddenNote:
+        "'ChamberPressure' is hidden: it is the simulator's own record of the pressure, not a signal. A PLC reads the gauge through 'PressureRaw' and scales it itself.",
+    },
+    /** The learner's scaled pressure, in millibar. */
+    { name: 'PressureMbar', type: 'REAL', direction: 'memory' },
+    /** Where the host wants the chamber: a recipe parameter, not a Program value. */
+    { name: 'PressureSetpoint', type: 'REAL', direction: 'input', initial: 0.3 },
+    { name: 'ProcessStart', type: 'BOOL', direction: 'input' },
+    { name: 'PumpCmd', type: 'BOOL', direction: 'output' },
+    { name: 'PumpSpeed', type: 'REAL', direction: 'input' },
+    { name: 'PumpReady', type: 'BOOL', direction: 'input' },
+    { name: 'PumpFault', type: 'BOOL', direction: 'input' },
+    { name: 'GasOn', type: 'BOOL', direction: 'output' },
+    /** Process gas actually flowing, sccm. */
+    { name: 'GasFlow', type: 'REAL', direction: 'input' },
+    { name: 'ThrottleCmd', type: 'REAL', direction: 'output' },
+    { name: 'ThrottlePosition', type: 'REAL', direction: 'input' },
+    { name: 'ProcessStep', type: 'INT', direction: 'memory' },
+    { name: 'ProcessFault', type: 'BOOL', direction: 'memory' },
+    { name: 'PressureReady', type: 'BOOL', direction: 'memory' },
   ],
   mechanisms: [
     {
@@ -233,6 +271,11 @@ export const efemCell: CellConfig = {
       positionTag: 'SlitValvePosition',
       extendedSensorTag: 'SlitValveOpenSensor',
       retractedSensorTag: 'SlitValveClosedSensor',
+    },
+    {
+      // The chamber's vacuum: gas in, pump out, throttle between them.
+      kind: 'vacuum',
+      id: 'chamberVacuum',
     },
     {
       kind: 'waferTransfer',

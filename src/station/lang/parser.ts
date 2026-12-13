@@ -1,6 +1,6 @@
 import type { BinaryOp, CaseLabel, Expr, InstanceDecl, ProgramAst, Statement, TargetRef, UnaryOp } from './ast'
 import type { Diagnostic, FbType, TagType } from '../types'
-import { lex, LexError, parseTimeLiteral, type Token } from './lexer'
+import { FB_TYPE_NAMES, lex, LexError, parseTimeLiteral, type Token } from './lexer'
 
 export class ParseError extends Error {
   constructor(readonly diagnostics: readonly Diagnostic[]) {
@@ -63,7 +63,7 @@ class Parser {
         if (type.kind !== 'fbType') {
           this.fail(
             type,
-            `${describe(type)} is not a function block type this engine knows. Use one of TON, TOF, TP, R_TRIG, F_TRIG, CTU, CTD, SR, RS.`,
+            `${describe(type)} is not a function block type this engine knows. Use one of ${[...FB_TYPE_NAMES].join(', ')}.`,
           )
         }
         this.next()

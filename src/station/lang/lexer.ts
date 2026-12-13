@@ -73,6 +73,7 @@ export const FB_TYPE_NAMES = new Set([
   'CTD',
   'SR',
   'RS',
+  'PID',
 ])
 
 const TWO_CHAR_OPS = new Set(['<=', '>=', '<>'])

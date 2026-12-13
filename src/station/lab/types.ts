@@ -40,6 +40,25 @@ export type Expectation =
    * shape of an interlock, and the only check that can catch a Program which
    * does the right things in the wrong order.
    */
+  /**
+   * A numeric Tag must come within `tolerance` of `value` inside `withinMs`.
+   * With `forMs`, it must then *stay* inside that band for that long: "reached"
+   * and "settled" are different claims, and a loop that touches the setpoint on
+   * its way past has not regulated anything.
+   */
+  | {
+      readonly kind: 'approaches'
+      readonly tag: string
+      readonly value: number
+      readonly tolerance: number
+      readonly withinMs: number
+      readonly forMs?: number
+    }
+  /**
+   * A ceiling: for the whole window, `tag` must never rise above `limit`. The
+   * shape of an overshoot check, and of a pressure alarm that must not go off.
+   */
+  | { readonly kind: 'max'; readonly tag: string; readonly limit: number; readonly forMs: number }
   | {
       readonly kind: 'neverWhile'
       readonly tag: string

@@ -5,6 +5,12 @@ export interface FbSpec {
   readonly params: Readonly<Record<string, ScalarType>>
   /** Everything readable on the instance, parameters included. */
   readonly members: Readonly<Record<string, ScalarType>>
+  /**
+   * Members that do not start at zero. A controller's output range is 0–100 %
+   * before anyone sets it, and a block whose limits defaulted to 0 would clamp
+   * every output to nothing on the first Scan.
+   */
+  readonly defaults?: Readonly<Record<string, TagValue>>
 }
 
 const timerSpec: FbSpec = {
@@ -15,6 +21,59 @@ const timerSpec: FbSpec = {
 const edgeSpec: FbSpec = {
   params: { CLK: 'BOOL' },
   members: { CLK: 'BOOL', Q: 'BOOL' },
+}
+
+/**
+ * A PID controller, in the shape the IEC standard library gives it: `IN` is the
+ * measurement, `SETP` the setpoint, and the output is in the caller's units.
+ *
+ * Two things about it are worth knowing before using it:
+ *
+ * - `REV` decides which way the loop acts. Direct (`REV := FALSE`) means the
+ *   output rises when the measurement falls below the setpoint, which is a
+ *   heater or a fill valve. Reverse (`REV := TRUE`) means the output rises when
+ *   the measurement is *above* the setpoint, which is a cooling valve or a
+ *   throttle on a pump. Wiring the right sign into the block is a programming
+ *   decision; wiring it into the field is a maintenance decision.
+ * - The derivative acts on the measurement, not on the error, so a setpoint
+ *   change does not kick the output with a spike.
+ */
+const pidSpec: FbSpec = {
+  params: {
+    IN: 'REAL',
+    SETP: 'REAL',
+    KP: 'REAL',
+    TI: 'REAL',
+    TD: 'REAL',
+    OUT_MIN: 'REAL',
+    OUT_MAX: 'REAL',
+    MAN: 'BOOL',
+    MAN_OUT: 'REAL',
+    REV: 'BOOL',
+  },
+  members: {
+    IN: 'REAL',
+    SETP: 'REAL',
+    KP: 'REAL',
+    TI: 'REAL',
+    TD: 'REAL',
+    OUT_MIN: 'REAL',
+    OUT_MAX: 'REAL',
+    MAN: 'BOOL',
+    MAN_OUT: 'REAL',
+    REV: 'BOOL',
+    /** The controller's output, clamped to OUT_MIN..OUT_MAX. */
+    OUT: 'REAL',
+    /** The error the output was computed from, in engineering units. */
+    ERR: 'REAL',
+    /** The three terms, so a learner can see which one is doing the work. */
+    TERM_P: 'REAL',
+    TERM_I: 'REAL',
+    TERM_D: 'REAL',
+    /** The unclamped sum was outside the limits: the loop is at a stop. */
+    SAT: 'BOOL',
+  },
+  defaults: { KP: 1, TI: 0, TD: 0, OUT_MIN: 0, OUT_MAX: 100 },
 }
 
 export const FB_SPECS: Readonly<Record<FbType, FbSpec>> = {
@@ -33,6 +92,7 @@ export const FB_SPECS: Readonly<Record<FbType, FbSpec>> = {
   },
   SR: { params: { S1: 'BOOL', R: 'BOOL' }, members: { S1: 'BOOL', R: 'BOOL', Q1: 'BOOL' } },
   RS: { params: { S: 'BOOL', R1: 'BOOL' }, members: { S: 'BOOL', R1: 'BOOL', Q1: 'BOOL' } },
+  PID: pidSpec,
 }
 
 /**
@@ -47,8 +107,9 @@ export interface FbState {
 
 export function createFbState(fbType: FbType): FbState {
   const values: Record<string, TagValue> = {}
-  for (const [name, type] of Object.entries(FB_SPECS[fbType].members)) {
-    values[name] = type === 'BOOL' ? false : 0
+  const spec = FB_SPECS[fbType]
+  for (const [name, type] of Object.entries(spec.members)) {
+    values[name] = spec.defaults?.[name] ?? (type === 'BOOL' ? false : 0)
   }
   return { fbType, values, memory: {} }
 }
@@ -160,6 +221,71 @@ export function executeFb(state: FbState, deltaMs: number): void {
         v.CV = num('CV') - 1
       }
       v.Q = num('CV') <= 0
+      return
+    }
+
+    case 'PID': {
+      const pv = num('IN')
+      const setpoint = num('SETP')
+      // Direct acting compares the setpoint to the measurement; reverse acting
+      // compares the measurement to the setpoint. Either way the gain is
+      // positive, and the sign lives in one named place instead of in a comment
+      // that the next engineer will not read.
+      const error = bool('REV') ? pv - setpoint : setpoint - pv
+      const kp = num('KP')
+      const seconds = deltaMs / 1000
+
+      const p = kp * error
+
+      let integral = m.integral ?? 0
+      if (num('TI') > 0 && seconds > 0) integral += (kp * seconds * error) / num('TI')
+      const wanted = integral
+
+      // The derivative acts on the measurement, not on the error: a setpoint
+      // change must not reach the valve as a spike.
+      const previous = m.previousPv
+      const d =
+        num('TD') > 0 && seconds > 0 && previous !== undefined
+          ? (-kp * num('TD') * (pv - previous)) / seconds
+          : 0
+      m.previousPv = pv
+
+      const low = Math.min(num('OUT_MIN'), num('OUT_MAX'))
+      const high = Math.max(num('OUT_MIN'), num('OUT_MAX'))
+
+      v.ERR = error
+      v.TERM_P = p
+      v.TERM_D = d
+
+      if (bool('MAN')) {
+        // Manual is still a valve position, so it is still bound by the valve's
+        // travel. A preset cannot open a valve past its stop.
+        const manual = Math.min(high, Math.max(low, num('MAN_OUT')))
+        // Bumpless transfer: park the integral where the manual output already
+        // is, so handing the valve back to the loop does not move it.
+        integral = manual - p - d
+        m.integral = integral
+        v.TERM_I = integral
+        v.OUT = manual
+        v.SAT = manual !== num('MAN_OUT')
+        return
+      }
+
+      // Anti-windup: an integral the output has no room for is an integral that
+      // would have to be unwound before the loop responds again, which feels to
+      // an operator like a valve that stopped listening. Hold it inside the range
+      // the output can actually use.
+      integral = Math.min(high - p - d, Math.max(low - p - d, integral))
+      m.integral = integral
+      const raw = p + integral + d
+      const out = Math.min(high, Math.max(low, raw))
+      v.TERM_I = integral
+      v.OUT = out
+      // At a stop means the controller asked for something the valve could not
+      // do — either because the integral was held back or because the sum was
+      // clamped. Comparing only the sum would hide the first case: the clamp
+      // holds the sum exactly on the limit, so a wound-up loop would look free.
+      v.SAT = raw !== out || integral !== wanted
       return
     }
 

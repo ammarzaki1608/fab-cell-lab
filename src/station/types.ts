@@ -1,6 +1,16 @@
 export type ScalarType = 'BOOL' | 'INT' | 'DINT' | 'REAL' | 'TIME'
 /** Standard function blocks the engine knows, IEC 61131-3 part 2 style. */
-export type FbType = 'TON' | 'TOF' | 'TP' | 'R_TRIG' | 'F_TRIG' | 'CTU' | 'CTD' | 'SR' | 'RS'
+export type FbType =
+  | 'TON'
+  | 'TOF'
+  | 'TP'
+  | 'R_TRIG'
+  | 'F_TRIG'
+  | 'CTU'
+  | 'CTD'
+  | 'SR'
+  | 'RS'
+  | 'PID'
 export type TagType = ScalarType
 export type TagDirection = 'input' | 'output' | 'memory'
 export type TagValue = boolean | number
@@ -34,6 +44,18 @@ export interface TagDecl {
   /** The value the field signal holds before anything drives it. Real I/O
       has a defined start state, and a Lab step must not have to guess it. */
   readonly initial?: TagValue
+  /**
+   * Hidden from the Program: the simulator's own record of what the process
+   * actually did, where the lesson is the measurement rather than the logic.
+   *
+   * A PLC does not get the pressure. It gets a 4–20 mA signal from the gauge and
+   * has to turn it into engineering units itself, which is the whole point of
+   * Lab 7. So the true pressure exists — the gauge, the Test Cases and the
+   * renderer need it — but a Program that names it is refused by the checker.
+   */
+  readonly hidden?: boolean
+  /** What the checker says when a Program reaches for a hidden Tag. */
+  readonly hiddenNote?: string
 }
 
 export interface CellConfig {

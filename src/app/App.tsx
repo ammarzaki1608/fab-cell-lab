@@ -136,6 +136,9 @@ export default function App() {
 
   const shown = station.inspected ?? station.snapshot
   const values = { ...INITIAL_VALUES, ...shown.values }
+  // The dial reads what the Program made of the gauge, not the chamber itself.
+  const pressureMbar =
+    typeof values.PressureMbar === 'number' ? values.PressureMbar : 0
   const doorOpen = typeof values.DoorPosition === 'number' ? values.DoorPosition : 0
   const numberAt = (name: string): number => (typeof values[name] === 'number' ? (values[name] as number) : 0)
   const oht = {
@@ -275,6 +278,7 @@ export default function App() {
             doorOpen={doorOpen}
             oht={oht}
             transfer={transfer}
+            pressureMbar={pressureMbar}
             presetId={preset}
             takeBack={takeBack}
             showLabels={showLabels}
@@ -332,8 +336,13 @@ export default function App() {
             </tr>
           </thead>
           <tbody>
-            {CELL.tags.map((tag) => {
-              const { name } = tag
+            {CELL.tags
+              // A hidden Tag is the simulator's own record of the process, not a
+              // signal a panel can read. Showing it would hand the learner the
+              // number the Lab exists to make them measure.
+              .filter((tag) => tag.hidden !== true)
+              .map((tag) => {
+                const { name } = tag
               const value = values[name] ?? false
               const isInput = tag.direction === 'input'
               const isBoolInput = isInput && tag.type === 'BOOL'
@@ -361,8 +370,8 @@ export default function App() {
                   </td>
                   <td className="muted">{shown.lastWriter[name] ?? '—'}</td>
                 </tr>
-              )
-            })}
+                )
+              })}
           </tbody>
         </table>
 

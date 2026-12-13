@@ -10,6 +10,7 @@ import { LOAD_PORT } from './scene/dimensions'
 import { MATERIALS, type MaterialDef } from './scene/materials'
 import { buildCellStatic, buildOht, floorGrid, splitMoving, type Part, type SceneLabel } from './scene/parts'
 import { buildTransfer } from './scene/transfer'
+import { buildGauge } from './scene/gauge'
 import { createFollower } from './scene/smoothing'
 
 /** Prints text into a texture, so a decal costs 2 triangles instead of a font. */
@@ -82,12 +83,14 @@ function CellBody({
   clampPosition,
   oht,
   transfer,
+  gauge,
 }: {
   doorOpen: number
   dockPosition: number
   clampPosition: number
   oht: { parts: readonly Part[] }
   transfer: { parts: readonly Part[] }
+  gauge: { parts: readonly Part[] }
 }) {
   // The door is built at rest and translated by the render loop below; the slow
   // mechanisms are placed from their Tags, so their parts are rebuilt instead.
@@ -128,6 +131,9 @@ function CellBody({
         <PartMesh key={part.id} part={part} />
       ))}
       {transfer.parts.map((part) => (
+        <PartMesh key={part.id} part={part} />
+      ))}
+      {gauge.parts.map((part) => (
         <PartMesh key={part.id} part={part} />
       ))}
     </group>
@@ -268,6 +274,8 @@ export interface SceneProps {
   doorOpen: number
   oht?: OhtState
   transfer?: TransferTelemetry
+  /** PressureMbar: what the Program's scaling produced, which is what the dial shows. */
+  pressureMbar?: number
   presetId: CameraPreset['id']
   /** Bumped whenever the user asks for a view, so repeats re-frame. */
   takeBack?: number
@@ -284,7 +292,7 @@ const STILL_TRANSFER: TransferTelemetry = {
   slitOpen: 0,
 }
 
-export function Scene({ doorOpen, oht, transfer, presetId, takeBack = 0, showLabels }: SceneProps) {
+export function Scene({ doorOpen, oht, transfer, pressureMbar = 0, presetId, takeBack = 0, showLabels }: SceneProps) {
   const preset = useMemo(() => findPreset(presetId), [presetId])
   const still: OhtState = oht ?? { vehiclePosition: 0, hoistPosition: 0, carrierOnPort: false, carrierOnVehicle: false }
   const {
@@ -331,7 +339,8 @@ export function Scene({ doorOpen, oht, transfer, presetId, takeBack = 0, showLab
       }),
     [arm.theta, arm.radius, arm.holding, arm.alignerWafer, arm.alignerAngle, arm.chamberWafer, arm.slitOpen],
   )
-  const labels = useMemo(() => [...base, ...moving.labels], [base, moving])
+  const gauge = useMemo(() => buildGauge({ pressureMbar }), [pressureMbar])
+  const labels = useMemo(() => [...base, ...moving.labels, ...gauge.labels], [base, moving, gauge])
 
   return (
     <Canvas
@@ -354,6 +363,7 @@ export function Scene({ doorOpen, oht, transfer, presetId, takeBack = 0, showLab
         clampPosition={clampPosition}
         oht={moving}
         transfer={movingArm}
+        gauge={gauge}
       />
       <TagLabels labels={labels} visible={showLabels} />
       <CameraRig preset={preset} takeBack={takeBack} />
