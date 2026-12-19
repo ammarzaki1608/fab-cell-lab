@@ -11,12 +11,15 @@ import {
   type TagSnapshotValue,
   type TagValue,
 } from '../station'
+import { AlarmBanner } from './AlarmBanner'
 import { Editor } from './Editor'
 import { LabPanel } from './LabPanel'
 import { MESPanel } from './MESPanel'
 import { browserStore, loadProgress, saveProgress } from './progress'
 import { Scene } from './Scene'
 import { CAMERA_PRESETS, type CameraPreset } from './scene/cameras'
+import { SCADAPanel } from './SCADAPanel'
+import { acknowledge, createScadaState, record } from './scada'
 import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
 
@@ -87,6 +90,16 @@ export default function App() {
   }
   const [scrubTo, setScrubTo] = useState<number | null>(null)
   const [liveDiagnostics, setLiveDiagnostics] = useState<readonly Diagnostic[]>([])
+  // The SCADA station keeps its own memory: alarms, the trend ring buffer, the
+  // event log and the E10 clock. It is fed Snapshots and nothing else.
+  const [scada, setScada] = useState(() => createScadaState())
+  const [rightTab, setRightTab] = useState<'tags' | 'scada'>('tags')
+
+  useEffect(() => {
+    setScada((previous) => record(previous, station.snapshot, CELL.tags))
+  }, [station.snapshot, CELL.tags])
+
+  const ackAlarm = (id: string) => setScada((previous) => acknowledge(previous, id, station.snapshot.simTimeMs))
 
   // Progress is written back as the learner works, not on unload: closing the
   // tab must not cost them the Program they were half way through.
@@ -273,6 +286,8 @@ export default function App() {
       </section>
 
       <section className="pane pane--scene">
+        <AlarmBanner scada={scada} onAck={ackAlarm} />
+        <div className="stage">
         <SceneBoundary>
           <Scene
             doorOpen={doorOpen}
@@ -318,6 +333,7 @@ export default function App() {
             {station.replay.stuck && <span className="replay__stuck">the Cell disagrees with the Case here</span>}
           </div>
         )}
+        </div>
       </section>
 
       <section className="pane pane--right">
@@ -326,7 +342,28 @@ export default function App() {
         {LAB.mes && (
           <MESPanel tags={CELL.tags} values={values} onSetInput={station.setInput} />
         )}
-        <h2>Tags</h2>
+        <div className="tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={rightTab === 'tags'}
+            className={rightTab === 'tags' ? 'tabs__tab tabs__tab--on' : 'tabs__tab'}
+            onClick={() => setRightTab('tags')}
+          >
+            Tags
+          </button>
+          <button
+            role="tab"
+            aria-selected={rightTab === 'scada'}
+            className={rightTab === 'scada' ? 'tabs__tab tabs__tab--on' : 'tabs__tab'}
+            onClick={() => setRightTab('scada')}
+          >
+            SCADA
+          </button>
+        </div>
+        {rightTab === 'scada' ? (
+          <SCADAPanel tags={CELL.tags} scada={scada} onAck={ackAlarm} />
+        ) : (
+        <>
         <table>
           <thead>
             <tr>
@@ -404,6 +441,9 @@ export default function App() {
               </tbody>
             </table>
           </>
+        )}
+
+        </>
         )}
 
         <h2 className="scans-heading">Scan history</h2>

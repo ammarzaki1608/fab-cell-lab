@@ -91,10 +91,11 @@ export function problemsIn(source) {
 }
 
 /**
- * ADR-0006: the MES is a different computer with a different owner, and the only
- * thing it shares with the tool is Tags. So the panel may read the values it is
- * given and write host requests, and it may not reach into the Station: one
- * runtime import would hand it the Cell, the mechanisms and every Tag.
+ * ADR-0006, and the same rule for the SCADA station: the MES is a different
+ * computer with a different owner, and a supervisor is not a controller. The
+ * only thing they share with the tool is Tags, so these files may read the
+ * values they are given, and they may not reach into the Station: one runtime
+ * import would hand them the Cell, the mechanisms and every Tag.
  *
  * Type-only imports are fine. A type is not a back door.
  */
@@ -115,6 +116,14 @@ export function mesProblemsIn(source) {
   return problems
 }
 
+/** Panels that sit above the Station and read Tags: a host and a SCADA station. */
+const SUPERVISOR_FILES = [
+  'src/app/MESPanel.tsx',
+  'src/app/SCADAPanel.tsx',
+  'src/app/AlarmBanner.tsx',
+  'src/app/scada.ts',
+]
+
 function walk(dir) {
   const out = []
   for (const name of readdirSync(dir)) {
@@ -133,9 +142,10 @@ function main() {
     }
   }
 
-  const mes = join(ROOT, 'src/app/MESPanel.tsx')
-  for (const problem of mesProblemsIn(readFileSync(mes, 'utf8'))) {
-    problems.push(`src/app/MESPanel.tsx: ${problem}`)
+  for (const file of SUPERVISOR_FILES) {
+    for (const problem of mesProblemsIn(readFileSync(join(ROOT, file), 'utf8'))) {
+      problems.push(`${file}: ${problem}`)
+    }
   }
 
   if (problems.length > 0) {
@@ -143,7 +153,7 @@ function main() {
     for (const problem of problems) console.error(`  - ${problem}`)
     process.exit(1)
   }
-  console.log('Layer rule OK: src/station is headless, and the MES panel cannot reach it.')
+  console.log('Layer rule OK: src/station is headless, and the MES and SCADA panels cannot reach it.')
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main()

@@ -258,8 +258,40 @@ Time the **Tool** is down on purpose: maintenance, a setup, an engineering chang
 _Avoid_: maintenance time, planned stop
 
 **SCADA**:
-The supervisory tab: alarm banner with acknowledge, trends, event log and **E10 State** timeline.
+Supervisory control and data acquisition: the tab that watches the **Tag Table** from above — an alarm banner with acknowledge, trends, event log and **E10 State** timeline. It reads Tags and keeps its own history; it commands nothing.
 _Avoid_: HMI (HMI is the operator buttons and lamps)
+
+**Alarm**:
+A condition on a **Tag** worth an operator's attention, declared as data: tag, condition, **priority**, message. The supervisor evaluates it from Tag values; it is not a line of the **Program**.
+_Avoid_: fault (a fault is the machine's own latch; an alarm is the supervisor's opinion about it), warning
+
+**Alarm Priority**:
+`critical`, `high` or `medium` — the order the banner and the alarm list sort by, so the loudest thing is always the one on screen.
+_Avoid_: severity level, class
+
+**Acknowledge**:
+The operator's record that they have seen an alarm. It changes no **Tag** and fixes nothing: it silences the banner's blink and stops the alarm counting as unacknowledged.
+_Avoid_: reset (reset clears a latch in the **Program**), clear
+
+**Cleared**:
+An alarm whose condition is no longer true. Its raise and clear both sit in the **Event Log**; it leaves the active list. This simulator drops an unacknowledged-clear rather than keeping it on screen.
+_Avoid_: normal (the state of the Tag, not of the alarm)
+
+**Trend Pen**:
+One numeric **Tag** plotted over the last 60 s of **Sim Time**, with its own y-scale because two Tags rarely share a range. Two pens per chart.
+_Avoid_: trace, channel
+
+**Ring Buffer**:
+Fixed-length history whose oldest **Sample** falls off once it is older than the window. Here 60 s of Sim Time, so the trend is a moving window that never grows.
+_Avoid_: log, history file
+
+**Sample Interval**:
+100 ms of **Sim Time** between trend samples — ten a second, independent of the 10 ms **Scan** and of wall-clock time, so the trace is the same shape at 0.25× and at 8× speed.
+_Avoid_: scan rate (that is the Program's period), poll rate
+
+**Event Log**:
+Time-stamped record of what the supervisor saw happen: alarm raised, acknowledged, cleared, and every **E10 State** change, stamped in **Sim Time**.
+_Avoid_: alarm list (an active alarm is a state; an event is a fact that happened once)
 
 **Analog Input**:
 A **Tag** carrying a measured value as counts from an input card rather than as engineering units: `PressureRaw` is one. The card knows nothing about millibar.

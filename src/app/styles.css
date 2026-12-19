@@ -18,7 +18,102 @@ html, body, #root { height: 100%; margin: 0; }
 .pane { padding: 14px; overflow: auto; }
 .pane--left { border-right: 1px solid #21262d; display: flex; flex-direction: column; gap: 10px; }
 .pane--right { border-left: 1px solid #21262d; }
-.pane--scene { position: relative; padding: 0; }
+.pane--scene { display: flex; flex-direction: column; padding: 0; }
+/* The 3D view fills what the alarm banner leaves: the banner is not an overlay,
+   because an alarm that covers the machine hides the thing it is about. */
+.stage { position: relative; flex: 1; min-height: 0; }
+
+/* The alarm banner: always on screen, above the Cell. */
+.banner {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  font-size: 12px; border-bottom: 1px solid #21262d; background: #11161d;
+  flex: none;
+}
+.banner--quiet { color: #6e7681; }
+.banner__lamp {
+  width: 9px; height: 9px; border-radius: 50%; background: #30363d; flex: none;
+}
+.banner--quiet .banner__lamp { background: #2ea043; box-shadow: 0 0 6px rgba(46, 160, 67, 0.7); }
+.banner--critical { background: #2d1418; border-bottom-color: #7d2b31; color: #ffb4ab; }
+.banner--high { background: #2a2113; border-bottom-color: #7a5a12; color: #f0c674; }
+.banner--medium { background: #1b2230; border-bottom-color: #2f4a72; color: #9ecbff; }
+.banner--critical .banner__lamp { background: #f85149; }
+.banner--high .banner__lamp { background: #f0b429; }
+.banner--medium .banner__lamp { background: #58a6ff; }
+.banner--unacked .banner__lamp { animation: banner-blink 1s steps(2, start) infinite; }
+.banner--unacked .banner__priority { font-weight: 700; }
+@keyframes banner-blink { to { opacity: 0.2; } }
+.banner__priority { font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em; }
+.banner__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner__count { color: #8b949e; font-size: 11px; white-space: nowrap; }
+.banner__ack { flex: none; }
+
+/* Right-pane tabs: Tags is the machine's memory, SCADA is the operator's. */
+.tabs { display: flex; gap: 4px; margin: 0 0 10px; }
+.tabs__tab {
+  padding: 4px 10px; font-size: 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid #30363d; background: #161b22; color: #8b949e;
+}
+.tabs__tab--on { color: #e6edf3; border-color: #58a6ff; background: rgba(88, 166, 255, 0.16); }
+
+/* The SCADA tab. */
+.scada { border: 1px solid #21262d; border-radius: 8px; padding: 10px; background: #0f141b; }
+.scada__head { display: flex; align-items: baseline; justify-content: space-between; }
+.scada__head h2 { margin: 0; }
+.scada__clock { font-family: ui-monospace, monospace; font-size: 11px; color: #8b949e; }
+.scada h3 {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: #6e7681; margin: 10px 0 4px; font-weight: 600;
+}
+.scada__quiet { margin: 0; font-size: 11px; color: #6e7681; }
+.scada__alarms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.scada__alarm {
+  display: flex; align-items: baseline; gap: 6px; padding: 5px 7px; font-size: 11px;
+  border-left: 3px solid currentColor; border-radius: 3px; background: rgba(255, 255, 255, 0.03);
+}
+.scada__alarm--critical { color: #f85149; }
+.scada__alarm--high { color: #f0b429; }
+.scada__alarm--medium { color: #58a6ff; }
+.scada__alarm--active-acknowledged { background: rgba(255, 255, 255, 0.015); color: #8b949e; }
+.scada__alarm-priority { font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: 0.1em; flex: none; }
+.scada__alarm-text { flex: 1; color: #d6dbe1; line-height: 1.35; }
+.scada__alarm-when { font-size: 10px; color: #6e7681; white-space: nowrap; }
+.scada__alarm-acked { font-size: 10px; color: #6e7681; }
+.scada__alarm button { padding: 1px 6px; font-size: 10px; }
+.scada__ack-all { margin-top: 6px; padding: 2px 8px; font-size: 11px; }
+.scada__pens { display: flex; flex-direction: column; gap: 3px; }
+.scada__pen { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.scada__pen select {
+  flex: 1; padding: 2px 4px; font-size: 11px; border-radius: 4px;
+  border: 1px solid #30363d; background: #161b22; color: #c9d1d9;
+}
+.scada__pen-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.scada__pen-value { font-family: ui-monospace, monospace; color: #c9d1d9; min-width: 46px; text-align: right; }
+.scada__pen-range { color: #6e7681; font-size: 10px; white-space: nowrap; }
+.scada__chart { margin-top: 4px; }
+.scada__chart svg { display: block; width: 100%; height: 110px; background: rgba(255, 255, 255, 0.02); border-radius: 4px; }
+.scada__axis { stroke: #30363d; stroke-width: 1; }
+.scada__axis-labels { display: flex; justify-content: space-between; font-size: 10px; color: #6e7681; }
+.scada__timeline {
+  display: flex; height: 12px; border-radius: 3px; overflow: hidden; background: #161b22;
+}
+.scada__timeline-slice { height: 100%; }
+.scada__durations { margin-top: 6px; }
+.scada__durations td { font-size: 11px; padding: 1px 0; }
+.scada__swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.scada__duration-value, .scada__duration-share {
+  text-align: right; font-family: ui-monospace, monospace; color: #8b949e;
+}
+.scada__events { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.scada__event { display: grid; grid-template-columns: 52px 44px 1fr; gap: 6px; font-size: 11px; padding: 2px 0; }
+.scada__event + .scada__event { border-top: 1px solid #1b1f27; }
+.scada__event-time { font-family: ui-monospace, monospace; color: #6e7681; }
+.scada__event-kind { font-size: 9px; letter-spacing: 0.08em; color: #8b949e; }
+.scada__event--alarm-raised .scada__event-kind { color: #f85149; }
+.scada__event--alarm-cleared .scada__event-kind { color: #4ade80; }
+.scada__event--alarm-acknowledged .scada__event-kind { color: #f0b429; }
+.scada__event--e10 .scada__event-kind { color: #58a6ff; }
+.scada__event-text { color: #b9b9c6; line-height: 1.35; }
 
 h1 { font-size: 17px; margin: 0; letter-spacing: 0.2px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b949e; margin: 0 0 8px; }
