@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { gradeLab, type Lab, type LabCase, type LabGrade } from '../station'
+import { gradeLab, labLabel, type Lab, type LabCase, type LabGrade } from '../station'
 
 export interface LabPanelProps {
   readonly lab: Lab
@@ -16,6 +16,9 @@ export interface LabPanelProps {
 export function LabPanel(props: LabPanelProps) {
   const { lab, source, passedIds, onPassed, onReplay, onLoadStarting, onWatchReference, blocked } = props
   const [grade, setGrade] = useState<LabGrade | null>(null)
+  // The Sandbox is a Lab with no Test Cases, so the Autograder has nothing to
+  // say about it and says so by not being offered.
+  const graded = lab.cases.length > 0
 
   const run = () => {
     const result = gradeLab(lab, source)
@@ -26,9 +29,7 @@ export function LabPanel(props: LabPanelProps) {
 
   return (
     <section className="lab">
-      <h2 className="lab__title">
-        Lab {lab.number} · {lab.title}
-      </h2>
+      <h2 className="lab__title">{labLabel(lab)}</h2>
       <ul className="lab__brief">
         {lab.briefing.map((line, index) => (
           <li key={index}>{line}</li>
@@ -40,19 +41,28 @@ export function LabPanel(props: LabPanelProps) {
       </details>
 
       <div className="lab__actions">
-        <button className="primary" onClick={run} disabled={blocked !== undefined} title={blocked}>
-          Run Autograder
-        </button>
-        <button onClick={onLoadStarting}>Starting Program</button>
-        <button className="lab__watch" onClick={onWatchReference}>
-          Watch the reference run
-        </button>
+        {graded && (
+          <button className="primary" onClick={run} disabled={blocked !== undefined} title={blocked}>
+            Run Autograder
+          </button>
+        )}
+        <button onClick={onLoadStarting}>{graded ? 'Starting Program' : 'Load the worked Program'}</button>
+        {graded && (
+          <button className="lab__watch" onClick={onWatchReference}>
+            Watch the reference run
+          </button>
+        )}
       </div>
-      {blocked !== undefined && <p className="lab__blocked">{blocked}</p>}
-      {lab.cases[0] !== undefined && (
+      {blocked !== undefined && graded && <p className="lab__blocked">{blocked}</p>}
+      {graded && lab.cases[0] !== undefined && (
         <p className="lab__hint">
           New here? <strong>Watch the reference run</strong> loads the worked solution and plays{' '}
           <em>{lab.cases[0].title}</em> in the 3D view at half speed.
+        </p>
+      )}
+      {!graded && (
+        <p className="lab__hint">
+          Nothing here is graded: no Test Cases, no pass, and nothing written to a Lab&rsquo;s progress.
         </p>
       )}
 

@@ -1,4 +1,4 @@
-import type { Diagnostic, FoupContent, LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
+import type { Diagnostic, FoupContent, LabStep, PlantFault, ScanSnapshot, StationFault, TagValue } from '../station'
 
 export type ClientMessage =
   | { readonly type: 'load'; readonly source: string }
@@ -9,6 +9,10 @@ export type ClientMessage =
   | { readonly type: 'force'; readonly name: string; readonly value: TagValue | null }
   | { readonly type: 'inspect'; readonly scan: number }
   | { readonly type: 'reset' }
+  /** Break the plant by hand: a sensor that lies, a valve that drags, a leak. */
+  | { readonly type: 'inject'; readonly fault: PlantFault }
+  /** Put the machine back together: the fault that names this Tag is gone. */
+  | { readonly type: 'repair'; readonly tag: string }
   /** Re-run one graded Test Case in the visible Cell, slowly. */
   | {
       readonly type: 'replay'
@@ -39,6 +43,8 @@ export type WorkerMessage =
       readonly firstScan: number
       readonly lastScan: number
       readonly fault: StationFault | null
+      /** Faults of the plant in force, one per Tag at most. */
+      readonly injections: readonly PlantFault[]
       readonly replay: ReplayStatus | null
       /** What the carrier in the port holds, so the Cell can draw the wafers. */
       readonly foup: FoupContent | null

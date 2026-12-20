@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FoupContent, LabStep, ScanSnapshot, StationFault, TagValue } from '../station'
+import type { FoupContent, LabStep, PlantFault, ScanSnapshot, StationFault, TagValue } from '../station'
 import type { ClientMessage, ReplayStatus, WorkerMessage } from './protocol'
 import { createStationClient, type StationClient } from './stationClient'
 
@@ -16,6 +16,7 @@ export function useStation() {
   const [range, setRange] = useState<{ first: number; last: number }>({ first: 0, last: 0 })
   const [inspected, setInspected] = useState<ScanSnapshot | null>(null)
   const [fault, setFault] = useState<StationFault | null>(null)
+  const [injections, setInjections] = useState<readonly PlantFault[]>([])
   const [replay, setReplay] = useState<ReplayStatus | null>(null)
   const [foup, setFoup] = useState<FoupContent | null>(null)
 
@@ -28,6 +29,7 @@ export function useStation() {
         setForced(message.forced)
         setRange({ first: message.firstScan, last: message.lastScan })
         setFault(message.fault)
+        setInjections(message.injections)
         setReplay(message.replay)
         setFoup(message.foup)
       } else if (message.type === 'inspected') {
@@ -54,6 +56,7 @@ export function useStation() {
       range,
       inspected,
       fault,
+      injections,
       replay,
       foup,
       load: (source: string) => send({ type: 'load', source }),
@@ -65,6 +68,8 @@ export function useStation() {
       inspect: (scan: number) => send({ type: 'inspect', scan }),
       clearInspection: () => setInspected(null),
       reset: () => send({ type: 'reset' }),
+      inject: (fault: PlantFault) => send({ type: 'inject', fault }),
+      repair: (tag: string) => send({ type: 'repair', tag }),
       startReplay: (
         caseTitle: string,
         steps: readonly LabStep[],
@@ -72,6 +77,6 @@ export function useStation() {
         speed?: number,
       ) => send({ type: 'replay', caseTitle, steps, foup, ...(speed === undefined ? {} : { speed }) }),
     }),
-    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, replay, foup, send],
+    [snapshot, running, speed, diagnostics, loaded, forced, range, inspected, fault, injections, replay, foup, send],
   )
 }

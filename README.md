@@ -30,6 +30,18 @@ modelled: `docs/bring-up.md`.
 
 **A SCADA tab beside the Tags.** The supervisor's window: an alarm banner that stays on screen over the Cell, an alarm catalogue kept as data (tag condition → priority → message) with acknowledge — a record, not a repair — two trend pens over the last 60 s of *Sim Time* from a 100 ms ring buffer, an event log stamped in Sim Time, and the E10 state timeline with the time held in each state. It reads the Tag Table and nothing else, which `npm run check:layers` enforces. The model, the sampling and the honest limits: `docs/scada.md`.
 
+**A Sandbox, a fault table and a share link.** After the Labs, the picker offers the **Sandbox**:
+the whole Cell — every Tag, the SCADA tab, the MES panel, the plant-fault table — with nothing
+graded, starting from the Program Lab 8 finished with and writing to its own progress key so
+nothing done there counts towards a Lab. Under the editor, the operator's **plant-fault table**
+injects six faults of the machine by hand (a dock switch that never closes, a vacuum switch stuck
+on, a slit valve 8× slow, a chamber leak at 650 sccm) — each proved by a test to actually do
+something to the Cell, and each repaired without clearing what the Program latched about it.
+**Copy link** puts the Program in the URL hash (`#p=…`, UTF-8 base64url, never sent to a server);
+opening it lands in the Sandbox with the Program loaded, wins over saved Sandbox progress once,
+clears the hash, and leaves every Lab untouched. Encoding, the fault catalogue and what the
+browser check proved: `docs/sandbox-and-share.md`.
+
 **Ladder, lowered to the same Program.** Lab 1 — the door interlock — also opens as rungs: NO/NC
 contacts in series, parallel branches, plain, set and reset coils, and function-block boxes that pass
 power out of their `Q`. The rungs are not a second language: they **lower** to Structured Text (series

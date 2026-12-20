@@ -262,4 +262,25 @@ describe('Session: a frozen replay shows the failure, not just the verdict', () 
     // Well inside the 5 s window: it stopped when the command came up.
     expect(session.state.snapshot.simTimeMs).toBeLessThan(1000)
   })
+
+  it('injects a plant fault by hand, reports it, and repairs it', () => {
+    const session = start()
+    session.handle({ type: 'load', source: 'DoorOpenCmd := TRUE;' })
+    session.handle({ type: 'inject', fault: { kind: 'slow-valve', tag: 'DoorOpenCmd', factor: 4 } })
+    session.tick(0)
+
+    expect(session.state.injections).toEqual([{ kind: 'slow-valve', tag: 'DoorOpenCmd', factor: 4 }])
+
+    session.handle({ type: 'repair', tag: 'DoorOpenCmd' })
+    expect(session.state.injections).toEqual([])
+  })
+
+  it('refuses a fault the Cell cannot take without losing the session', () => {
+    const session = start()
+    session.handle({ type: 'inject', fault: { kind: 'stuck-sensor', tag: 'NoSuchTag', value: true } })
+    expect(session.state.injections).toEqual([])
+
+    session.handle({ type: 'load', source: 'DoorOpenCmd := TRUE;' })
+    expect(session.state.loaded).toBe(true)
+  })
 })

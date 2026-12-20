@@ -443,3 +443,29 @@ button.primary:hover { background: #2a7ff5; }
 .lab__blocked { margin: 0 0 8px; font-size: 11px; color: #f0b429; line-height: 1.45; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 .tabs__tab:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* The operator's fault table: the machine's failures, injected by hand. */
+.faults { font-size: 12px; color: #8b949e; border-top: 1px solid #21262d; padding-top: 8px; }
+.faults__summary { cursor: pointer; }
+.faults__list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.faults__item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border: 1px solid #21262d; border-radius: 6px; background: #0e141b;
+}
+.faults__item--on { border-color: #7d2b31; background: #2d1418; }
+.faults__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.faults__text strong { color: #e6edf3; font-size: 12px; }
+.faults__item--on .faults__text strong { color: #ffb4ab; }
+.faults__note { font-size: 11px; line-height: 1.4; }
+.faults__text code { font-size: 10px; color: #6e7681; }
+.faults__item--on .faults__text code { color: #f0b429; }
+
+/* Share: the Program travels in the URL hash. */
+.share { display: flex; flex-direction: column; gap: 4px; }
+.share__row { display: flex; align-items: center; gap: 8px; }
+.share__from { font-size: 11px; color: #6e7681; font-style: italic; }
+.share__link {
+  width: 100%; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0b1017; color: #9ecbff; border: 1px solid #2a323c; border-radius: 4px; padding: 4px 6px;
+}
+.share__note { margin: 0; font-size: 11px; color: #8b949e; line-height: 1.45; }

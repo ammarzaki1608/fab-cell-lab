@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lab1 } from '../station'
+import { lab1, SANDBOX } from '../station'
 import { loadProgress, saveProgress, type LabProgress, type ProgressStore } from './progress'
 
 const progressFor = (over: Partial<LabProgress> = {}): LabProgress => ({
@@ -82,5 +82,31 @@ describe('Lab progress in localStorage', () => {
     const restored = loadProgress(store, other)
     expect(restored.ladder).toBeNull()
     expect(restored.mode).toBe('st')
+  })
+})
+
+describe('the Sandbox keeps to itself', () => {
+  it('writes its Program under its own key and leaves every Lab alone', () => {
+    const store = fakeStore()
+    saveProgress(store, SANDBOX, progressFor({ source: 'DoorOpenCmd := TRUE;' }))
+
+    expect([...store.map.keys()]).toEqual([`fab-cell-lab:${SANDBOX.id}`])
+    expect(loadProgress(store, lab1).source).toBe(lab1.starting)
+    expect(loadProgress(store, lab1).passed).toEqual([])
+  })
+
+  it('a Sandbox with no passed Cases stays a Sandbox with no passed Cases', () => {
+    const store = fakeStore()
+    saveProgress(store, SANDBOX, progressFor({ source: 'x', passed: ['not-a-real-case'] }))
+    expect(loadProgress(store, SANDBOX).passed).toEqual(['not-a-real-case'])
+    expect(loadProgress(store, lab1).passed).toEqual([])
+  })
+
+  it('refuses a ladder document for the Sandbox, which has no ladder', () => {
+    const store = fakeStore()
+    store.set('fab-cell-lab:sandbox', JSON.stringify({ source: 'x', passed: [], ladder: { rungs: [] }, mode: 'ladder' }))
+    const progress = loadProgress(store, SANDBOX)
+    expect(progress.ladder).toBeNull()
+    expect(progress.mode).toBe('st')
   })
 })

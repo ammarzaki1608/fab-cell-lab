@@ -5,7 +5,9 @@ import {
   findLab,
   LABS,
   lab1,
+  labLabel,
   lowerLadder,
+  SANDBOX,
   rungOfLine,
   type Diagnostic,
   type Lab,
@@ -17,6 +19,7 @@ import {
 } from '../station'
 import { AlarmBanner } from './AlarmBanner'
 import { Editor } from './Editor'
+import { FaultPanel } from './FaultPanel'
 import { LadderEditor } from './LadderEditor'
 import { LabPanel } from './LabPanel'
 import { MESPanel } from './MESPanel'
@@ -24,6 +27,8 @@ import { browserStore, loadProgress, saveProgress, type EditorMode, type LabProg
 import { Scene } from './Scene'
 import { CAMERA_PRESETS, type CameraPreset } from './scene/cameras'
 import { SCADAPanel } from './SCADAPanel'
+import { ShareLink } from './ShareLink'
+import { programFromHash } from './share'
 import { acknowledge, createScadaState, record } from './scada'
 import { SceneBoundary } from './SceneBoundary'
 import { useStation } from './useStation'
@@ -72,11 +77,19 @@ function ArrayValue({ tag, value }: { tag: TagDecl; value: readonly TagValue[] }
 
 export default function App() {
   const station = useStation()
-  const [labId, setLabId] = useState(() => restoredLab().id)
+  // A shared link is applied once, on the way in: it carries a Program, not a
+  // Lab, so it always opens the Sandbox — a stranger's Program cannot land in
+  // somebody's Lab progress. After that the URL stops being a source of truth.
+  const [shared] = useState(() => programFromHash(window.location.hash))
+  const [labId, setLabId] = useState(() => (shared !== null ? SANDBOX.id : restoredLab().id))
   const LAB = findLab(labId) ?? lab1
   const CELL = LAB.cell
   const INITIAL_VALUES = useMemo(() => initialValuesFor(LAB), [LAB])
-  const [restored] = useState(() => loadProgress(STORE, restoredLab()))
+  const [restored] = useState<LabProgress>(() =>
+    shared !== null
+      ? { source: shared, passed: [], ladder: null, mode: 'st' }
+      : loadProgress(STORE, restoredLab()),
+  )
   const [preset, setPreset] = useState<CameraPreset['id']>('operator')
   const [showLabels, setShowLabels] = useState(true)
   const [takeBack, setTakeBack] = useState(0)
@@ -108,6 +121,17 @@ export default function App() {
     STORE.set(LAB_KEY, next.id)
     station.load(programOf(saved))
   }
+  // Opening a shared link: load it so the first press of Run runs it, remember
+  // the Sandbox as the chosen Program, and clear the hash — a reload after
+  // edits must restore the edits, not re-apply an old link over them.
+  useEffect(() => {
+    if (shared === null) return
+    STORE.set(LAB_KEY, SANDBOX.id)
+    station.load(shared)
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the way in
+  }, [])
+
   const [scrubTo, setScrubTo] = useState<number | null>(null)
   const [liveDiagnostics, setLiveDiagnostics] = useState<readonly Diagnostic[]>([])
   // The SCADA station keeps its own memory: alarms, the trend ring buffer, the
@@ -305,14 +329,13 @@ export default function App() {
             <select value={LAB.id} onChange={(event) => chooseLab(event.target.value)}>
               {LABS.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
-                  {candidate.number} · {candidate.title}
+                  {labLabel(candidate)}
                 </option>
               ))}
+              <option value={SANDBOX.id}>{SANDBOX.title} · the whole Cell, nothing graded</option>
             </select>
           </label>
-          <p className="tagline">
-            Lab {LAB.number} · {LAB.title}
-          </p>
+          <p className="tagline">{labLabel(LAB)}</p>
         </header>
         <LabPanel
           lab={LAB}
@@ -372,6 +395,7 @@ export default function App() {
           <button onClick={() => station.step(10)}>Step 10</button>
           <button onClick={() => station.reset()}>Reset</button>
         </div>
+        {LAB.id === SANDBOX.id && <ShareLink program={program} openedFromLink={shared !== null} />}
         <label className="speed">
           Speed {station.speed.toFixed(2)}×
           <input
@@ -389,6 +413,7 @@ export default function App() {
             {station.fault.message}
           </p>
         )}
+        <FaultPanel injections={station.injections} onInject={station.inject} onRepair={station.repair} />
         {problems.length > 0 && (
           <ul className="diagnostics">
             {problems.map((problem, index) => (

@@ -1,4 +1,4 @@
-import type { Diagnostic, FoupContent, LabStep, ScanSnapshot, Station, StationFault } from '../station'
+import type { Diagnostic, FoupContent, LabStep, PlantFault, ScanSnapshot, Station, StationFault } from '../station'
 import type { ClientMessage, ReplayStatus, WorkerMessage } from './protocol'
 
 const same = (left: unknown, right: unknown): boolean => {
@@ -34,6 +34,7 @@ export interface SessionState {
   readonly firstScan: number
   readonly lastScan: number
   readonly fault: StationFault | null
+  readonly injections: readonly PlantFault[]
   readonly replay: ReplayStatus | null
   readonly foup: FoupContent | null
 }
@@ -124,6 +125,7 @@ export function createSession(station: Station): Session {
       firstScan: history[0]?.scan ?? 0,
       lastScan: history[history.length - 1]?.scan ?? 0,
       fault: station.fault(),
+      injections: station.injections(),
       foup: station.foup(),
       replay: replayStatus(),
     }
@@ -278,6 +280,18 @@ export function createSession(station: Station): Session {
           replay = null
           station.reset()
           return []
+        case 'inject':
+          // A fault the Cell cannot take is refused, not fatal: the Station
+          // throws to say so, and a thrown message would kill the session.
+          try {
+            station.inject(message.fault)
+          } catch {
+            // unknown Tag, or a factor / leak rate that is not positive
+          }
+          return []
+        case 'repair':
+          station.repair(message.tag)
+          return []
         case 'replay': {
           if (lastSource === null) return []
           replay = {
@@ -325,6 +339,7 @@ export function createSession(station: Station): Session {
         firstScan: history[0]?.scan ?? 0,
         lastScan: history[history.length - 1]?.scan ?? 0,
         fault: station.fault(),
+        injections: station.injections(),
         replay: replayStatus(),
         foup: station.foup(),
       }

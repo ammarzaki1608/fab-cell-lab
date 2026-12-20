@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createStation, efemCell } from '../index'
+import { compileProgram, createStation, efemCell } from '../index'
 import type { CellConfig, TagValue } from '../types'
 import { gradeLab } from './grade'
-import { LABS, findLab, lab1 } from './index'
+import { LABS, PROGRAMS, SANDBOX, findLab, lab1, labLabel } from './index'
 import type { Lab } from './types'
 
 const tinyCell: CellConfig = {
@@ -362,5 +362,23 @@ describe('the grader agrees with the Station it grades', () => {
     const grade = gradeLab(lab1, lab1.reference)
     expect(grade.passed).toBe(true)
     expect(visible).toBe(true as TagValue)
+  })
+})
+
+describe('the Sandbox', () => {
+  it('is the whole Cell with no Test Cases, and is not one of the Labs', () => {
+    expect(SANDBOX.cases).toEqual([])
+    expect(LABS).not.toContain(SANDBOX)
+    expect(PROGRAMS).toContain(SANDBOX)
+    expect(findLab(SANDBOX.id)).toBe(SANDBOX)
+    expect(labLabel(SANDBOX)).toBe('Sandbox')
+    expect(labLabel(lab1)).toBe('Lab 1 · EFEM door interlock')
+  })
+
+  it('gives the learner every Tag of the Cell, the MES panel and a Program that compiles', () => {
+    expect(SANDBOX.allowedTags).toEqual(SANDBOX.cell.tags.map((tag) => tag.name))
+    expect(SANDBOX.mes).toBe(true)
+    const result = compileProgram(SANDBOX.starting, SANDBOX.cell.tags)
+    expect(result.ok).toBe(true)
   })
 })

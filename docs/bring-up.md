@@ -198,7 +198,8 @@ Measured, on the reference:
   port, no carrier buffer inside the tool.
 - **Faults are not random.** Nothing fails on its own: every fault in this Lab
   is written into a Test Case at a Scan, or injected by hand.
-- **No fault-injection panel in the UI yet.** The operator's fault table is a
-  Station API and a Case step; a panel to inject by hand from the browser is
-  ticket 16's job.
+- **The fault table is injected by hand, not randomly.** Since ticket 16 the
+  plant-fault table under the editor injects six of these faults from the
+  browser (and the Sandbox runs the whole Cell ungraded); see
+  `docs/sandbox-and-share.md`.
 - **No SECS/GEM.** The host interface is still the Lab 5 MES Panel.

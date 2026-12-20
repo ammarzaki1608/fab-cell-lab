@@ -535,3 +535,35 @@ box — an analog loop is a number, not a current.
 
 _Avoid_: "block symbol" — it is a real instance, with a name that remembers
 between Scans.
+
+## Sandbox
+
+The Cell with every Tag, the SCADA tab, the MES panel and the plant-fault table,
+and nothing graded. Not a separate mode in code: a **Lab** whose `cases` is
+empty, kept out of `LABS` so the CI rule does not grade it, and stored under its
+own progress key so nothing done here counts towards a Lab's progress.
+
+_Avoid_: "free play", "playground", "ungraded mode" — it is the same `Lab` shape.
+
+## Plant fault
+
+A failure of the machine, named by the **Tag** it is about and drawn from the
+three kinds a **Test Case** can inject: `stuck-sensor`, `slow-valve`,
+`vacuum-leak`. A fault changes what the **Mechanism** writes and nothing else —
+the **Program** only ever finds out through Tags — and repairing it fixes the
+machine without clearing anything the Program latched about it. One fault per
+Tag at most.
+
+_Avoid_: "bug", "error" (that is the Program's), "alarm" (that is the
+**SCADA**'s record of a Tag crossing a condition).
+
+## Share link
+
+A URL whose hash carries a **Program** (`#p=<base64url of its UTF-8 text>`).
+The hash never reaches a server, the link always opens the **Sandbox** so a
+stranger's Program cannot land in anyone's Lab progress, and the hash is cleared
+once applied so a later reload restores the learner's own edits rather than
+re-applying the link over them.
+
+_Avoid_: "permalink", "saved Program" — nothing is stored anywhere; the text is
+in the link.
