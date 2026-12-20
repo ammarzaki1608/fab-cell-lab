@@ -134,6 +134,20 @@ export function createOhtHandoff(config: OhtHandoffConfig): Mechanism {
   }
 
   return {
+    tags: [
+      OHT_TAGS.valid,
+      OHT_TAGS.carrierOnVehicle,
+      OHT_TAGS.transferRequest,
+      OHT_TAGS.busy,
+      OHT_TAGS.complete,
+      OHT_TAGS.carrierPresent,
+      OHT_TAGS.vehiclePosition,
+      OHT_TAGS.hoistPosition,
+      OHT_TAGS.hoistDown,
+      OHT_TAGS.hoistUp,
+      OHT_TAGS.phase,
+      OHT_TAGS.timeout,
+    ],
     reset() {
       state = zero()
     },

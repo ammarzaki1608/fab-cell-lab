@@ -36,6 +36,7 @@ export function createFoupMapper(config: FoupMapperConfig): Mechanism {
   const skewed = config.skewedCarrierSlot ?? null
 
   return {
+    tags: [config.slotTag, config.waferTag, config.skewedTag, config.sweepDoneTag],
     reset() {
       // The sensor holds no state: it reports its field every substep.
     },

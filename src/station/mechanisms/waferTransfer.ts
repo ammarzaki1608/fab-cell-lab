@@ -167,6 +167,23 @@ export function createWaferTransfer(config: WaferTransferConfig): Mechanism {
   }
 
   return {
+    tags: [
+      config.stationCommandTag,
+      config.thetaTag,
+      config.radiusTag,
+      config.atStationTag,
+      config.inPositionTag,
+      config.blockedTag,
+      config.vacuumCommandTag,
+      config.vacuumOkTag,
+      config.waferLostTag,
+      config.alignerStartTag,
+      config.alignerWaferTag,
+      config.alignerDoneTag,
+      config.alignerAngleTag,
+      config.chamberWaferTag,
+      config.slitValveOpenTag,
+    ],
     reset() {
       const rest = poseOf(config, HOME)
       theta = rest.theta

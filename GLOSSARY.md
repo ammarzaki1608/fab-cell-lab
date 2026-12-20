@@ -33,8 +33,44 @@ The first-order or rule-based model that produces an analog reading from **Mecha
 _Avoid_: physics model
 
 **Fault**:
-A deliberately injected abnormal condition in a **Mechanism** or **Process Model** (stuck sensor, slow valve, vacuum leak).
+A deliberately injected abnormal condition in a **Mechanism** or **Process Model**. It belongs to the plant, not to the **Program**: control logic only ever meets it as a **Tag** that disagrees with the machine.
 _Avoid_: bug, error, failure mode
+
+**Plant Fault**:
+One of three named faults, injected on the **Tag** it acts on and held until repaired: a **Stuck Sensor**, a **Slow Valve** or a **Vacuum Leak**. One per Tag; deterministic on **Sim Time**.
+_Avoid_: alarm (an alarm is the supervisor's opinion; a plant fault is a fact about the machine)
+
+**Stuck Sensor**:
+A **Plant Fault** that makes a Mechanism's switch report a fixed value while the machine keeps moving. Applied where every sensor is written, so no Mechanism has to cooperate with it.
+_Avoid_: dead sensor (the sensor is not dead — it lies)
+
+**Slow Valve**:
+A **Plant Fault** that multiplies a two-position actuator's travel time by a factor: the same valve with a longer stroke, same end stops, same seat switches.
+_Avoid_: jammed valve (a jam never arrives; a slow valve arrives late)
+
+**Vacuum Leak**:
+A **Plant Fault** that adds a gas load, in sccm, to the chamber's pressure equation, so the pump settles at an equilibrium it cannot beat.
+_Avoid_: vacuum failure (the pump is working)
+
+**Watchdog**:
+A **Timer** on the step a sequence is waiting in, set to the longest honest time that wait could take. Its expiry is the only evidence that the machine has stopped agreeing with the **Program**.
+_Avoid_: timeout (a timeout is the expiry; a watchdog is the guard)
+
+**Safe State**:
+The state a tool is in when no step is commanding anything: every command dropped at the top of the Scan and only re-asserted by a step that needs it. Not "everything off" — a gripper's safe state is what it is holding, an arm's is where it is.
+_Avoid_: shutdown, stop (a stop is an action; the safe state is a structure)
+
+**Acknowledge (operator)**:
+The operator's press that clears the **Program's** fault latch. Distinct from **Acknowledge** of a SCADA alarm, and distinct from repair: a repaired machine does not clear its own alarm.
+_Avoid_: reset (a reset restarts the **Station**)
+
+**Resume**:
+Continuing a sequence after an acknowledged fault by *reading the switches* rather than remembering where the tool was: the resume step is a decision from the world, not a jump back to a stored step number.
+_Avoid_: restart (a restart begins again; a resume picks the tool up where it actually is)
+
+**Bring-up**:
+The night a tool is turned on for the first time: every module in one order, on one wafer, with one alarm. **Lab 8**.
+_Avoid_: commissioning (that is the customer's acceptance; a bring-up is the engineer's)
 
 ## PLC
 

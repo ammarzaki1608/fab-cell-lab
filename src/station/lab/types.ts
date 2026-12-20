@@ -1,4 +1,5 @@
 import type { FoupContent } from '../cells/foup'
+import type { PlantFault } from '../mechanisms/types'
 import type { CellConfig, Diagnostic, TagSnapshotValue, TagValue } from '../types'
 
 /**
@@ -22,6 +23,14 @@ export type LabStep =
     }
   /** A different carrier: the OHT has taken this one away and brought another. */
   | { readonly kind: 'foup'; readonly content: FoupContent | null; readonly note?: string }
+  /**
+   * A fault of the plant, injected at this step: a sensor that lies, a valve
+   * that is slow, a chamber that leaks. The Case is asking what the Program
+   * does about it; the Program finds out through Tags like everything else.
+   */
+  | { readonly kind: 'inject'; readonly fault: PlantFault; readonly note?: string }
+  /** The fault is gone: the sensor was replaced, the valve serviced. */
+  | { readonly kind: 'repair'; readonly tag: string; readonly note?: string }
   | { readonly kind: 'check'; readonly label: string; readonly expect: Expectation }
 
 export type Expectation =

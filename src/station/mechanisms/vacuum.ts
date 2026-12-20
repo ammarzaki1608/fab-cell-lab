@@ -1,4 +1,4 @@
-import type { Mechanism, MechanismIo } from './types'
+import type { Mechanism, MechanismIo, PlantFault } from './types'
 
 /**
  * The pumped chamber: gas in, a pump out, and a throttle valve between them.
@@ -101,6 +101,13 @@ const ramp = (current: number, target: number, dtMs: number, ms: number): number
 }
 
 export function createVacuum(config: VacuumConfig): Mechanism {
+  /**
+   * A leak is a gas load the Program did not ask for, in sccm, on top of the
+   * process gas. It enters the same equation in the same way, which is why an
+   * injected leak is indistinguishable from a real one until the pumpdown
+   * stops short: the pump finds an equilibrium it cannot beat.
+   */
+  let leakSccm = 0
   let pressure = config.startPressureMbar
   /** What the gauge reports: the chamber, through its filter. */
   let indicated = config.startPressureMbar
@@ -130,6 +137,22 @@ export function createVacuum(config: VacuumConfig): Mechanism {
   }
 
   return {
+    tags: [
+      config.pressureTag,
+      config.rawTag,
+      config.pumpCommandTag,
+      config.pumpSpeedTag,
+      config.pumpReadyTag,
+      config.pumpFaultTag,
+      config.gasCommandTag,
+      config.gasFlowTag,
+      config.throttleCommandTag,
+      config.throttlePositionTag,
+    ],
+    inject(faults: readonly PlantFault[]) {
+      const leak = faults.find((fault) => fault.kind === 'vacuum-leak' && fault.tag === config.rawTag)
+      leakSccm = leak !== undefined && leak.kind === 'vacuum-leak' ? leak.sccm : 0
+    },
     reset() {
       pressure = config.startPressureMbar
       indicated = config.startPressureMbar
@@ -155,7 +178,7 @@ export function createVacuum(config: VacuumConfig): Mechanism {
       throttle += (target - throttle) * alpha
       throttle = clamp(throttle, 0, 1)
 
-      const gasLoad = gasFlow * config.gasSccm * config.sccmToMbarLitres
+      const gasLoad = (gasFlow * config.gasSccm + leakSccm) * config.sccmToMbarLitres
       const removed = pumpConductance() * Math.max(0, pressure - config.basePressureMbar)
       pressure += ((gasLoad - removed) / config.volumeLitres) * seconds
       // A pump cannot pull past its own base pressure, and gas cannot make a

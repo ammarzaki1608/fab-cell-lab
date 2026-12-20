@@ -130,6 +130,18 @@ function runCase(lab: Lab, source: string, testCase: LabCase): LabCaseResult {
         continue
       }
 
+      case 'inject': {
+        // A plant fault, not a Program mistake: it applies from the next
+        // substep and stays until the Case repairs it.
+        station.inject(step.fault)
+        continue
+      }
+
+      case 'repair': {
+        station.repair(step.tag)
+        continue
+      }
+
       case 'advance': {
         advanceScans(Math.max(1, Math.round(step.ms / scanPeriod)))
         continue

@@ -1,4 +1,4 @@
-import type { Mechanism, MechanismIo } from './types'
+import type { Mechanism, MechanismIo, PlantFault } from './types'
 
 /**
  * A two-position pneumatic actuator: a clamp, a dock plate, a door. It has two
@@ -36,16 +36,24 @@ export function profileFor(travelMs: number) {
 export const SEAT = 0.98
 
 export function createTwoPosition(config: TwoPositionConfig): Mechanism {
-  const { stiffness, damping, maxVelocity } = profileFor(config.travelMs)
+  // A slow valve is the same valve with a longer stroke, so the fault changes
+  // the profile and nothing else: same end stops, same seat sensors, same code.
+  let profile = profileFor(config.travelMs)
   let position = 0
   let velocity = 0
 
   return {
+    tags: [config.commandTag, config.positionTag, config.extendedSensorTag, config.retractedSensorTag],
+    inject(faults: readonly PlantFault[]) {
+      const slow = faults.find((fault) => fault.kind === 'slow-valve' && fault.tag === config.commandTag)
+      profile = profileFor(config.travelMs * (slow !== undefined && slow.kind === 'slow-valve' ? slow.factor : 1))
+    },
     reset() {
       position = 0
       velocity = 0
     },
     step(dtMs: number, io: MechanismIo) {
+      const { stiffness, damping, maxVelocity } = profile
       const dt = dtMs / 1000
       const commanded = io.read(config.commandTag) === true ? 1 : 0
       const acceleration = stiffness * (commanded - position) - damping * velocity

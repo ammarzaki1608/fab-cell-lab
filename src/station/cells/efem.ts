@@ -221,6 +221,21 @@ export const efemCell: CellConfig = {
     { name: 'ProcessStep', type: 'INT', direction: 'memory' },
     { name: 'ProcessFault', type: 'BOOL', direction: 'memory' },
     { name: 'PressureReady', type: 'BOOL', direction: 'memory' },
+
+    // --- Full tool bring-up (Lab 8) ---------------------------------------
+    // The capstone's own sequencer: one tool, one step number, one alarm. It
+    // does not read the per-module steps above — a bring-up is not seven
+    // Programs stapled together. ResetBtn stays the operator's button.
+    /** The operator's start switch: the tool runs while it is on. */
+    { name: 'ToolStart', type: 'BOOL', direction: 'input' },
+    { name: 'ToolStep', type: 'INT', direction: 'memory' },
+    /** Latched alarm: raised by the sequence, cleared only by the operator. */
+    { name: 'ToolFault', type: 'BOOL', direction: 'memory' },
+    { name: 'ToolDone', type: 'BOOL', direction: 'memory' },
+    /** The process is over for the wafer in the chamber. */
+    { name: 'ProcessDone', type: 'BOOL', direction: 'memory' },
+    /** The processed wafer is back in its carrier. */
+    { name: 'WaferHome', type: 'BOOL', direction: 'memory' },
   ],
   mechanisms: [
     {

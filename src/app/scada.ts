@@ -118,6 +118,13 @@ export const ALARMS: readonly AlarmDefinition[] = [
     message: 'E84 handoff timed out: the vehicle and the port stopped agreeing.',
   },
   {
+    id: 'tool-sequence-fault',
+    tag: 'ToolFault',
+    is: 'TRUE',
+    priority: 'critical',
+    message: 'The bring-up sequence faulted: a wait ran out, a wafer was lost or the arm was blocked.',
+  },
+  {
     id: 'pressure-high',
     tag: 'PressureMbar',
     is: 'above',

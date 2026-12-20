@@ -98,6 +98,18 @@ export function createSession(station: Station): Session {
       state.index += 1
       enterStep(state)
     }
+    // A fault of the plant, and its repair: both immediate, both part of what
+    // the learner watches happen to the machine.
+    if (step.kind === 'inject') {
+      station.inject(step.fault)
+      state.index += 1
+      enterStep(state)
+    }
+    if (step.kind === 'repair') {
+      station.repair(step.tag)
+      state.index += 1
+      enterStep(state)
+    }
   }
 
   const state = (): SessionState => {

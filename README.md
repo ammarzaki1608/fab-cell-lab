@@ -13,6 +13,21 @@ up in Standby — with the Structured Text that drives it in the editor beside i
 
 ## What exists today
 
+**Lab 8: fault injection and full tool bring-up.** The capstone. One wafer, the whole route — OHT
+delivery, clamp, dock, open, map, pick, align, slit valve, pump down, PID recipe, pick out, back
+into the carrier, carrier back to the OHT — written as *one* sequencer, and then three faults of the
+plant injected into it: a dock switch that never closes (`stuck-sensor`), a slit valve eight times
+slow (`slow-valve`), and a chamber that will not pump below the recipe (`vacuum-leak`, 650 sccm).
+None of them is visible to the Program directly: it sees only a switch that disagrees or a wait that
+runs out, which is why every wait carries a watchdog. A fault latches an alarm, drops the tool into a
+safe state where nothing is commanded — except the gripper, which holds what it is holding — waits
+for the operator's acknowledge (repairing the machine does not clear it), and resumes by *reading
+the switches* instead of remembering where it was. Five Test Cases, and they prove they can fail:
+the Lab's own tests break the reference seven ways — no deadline, no latch, no acknowledge, an alarm
+that repair clears, a resume that starts the route over, a "safe state" that drops the wafer in the
+air — and each must fail the Case that teaches it. Faults, safe state, resume and what is not
+modelled: `docs/bring-up.md`.
+
 **A SCADA tab beside the Tags.** The supervisor's window: an alarm banner that stays on screen over the Cell, an alarm catalogue kept as data (tag condition → priority → message) with acknowledge — a record, not a repair — two trend pens over the last 60 s of *Sim Time* from a 100 ms ring buffer, an event log stamped in Sim Time, and the E10 state timeline with the time held in each state. It reads the Tag Table and nothing else, which `npm run check:layers` enforces. The model, the sampling and the honest limits: `docs/scada.md`.
 
 **Lab 7: chamber pressure and a PID loop.** The first analog Lab. The chamber pumps down on a Process Model — gas in at 300 sccm, a 40 L/s pump, a throttle whose conductance falls with the square of its travel — and the PLC sees none of it: `PressureRaw` is 5530…27648 **counts** of a 4–20 mA manometer, a live zero where 4 mA means zero millibar, so the scale is an offset *and* a span. You scale it, then close a `PID` on the reverse-acting throttle and hold 0.3 mbar inside the recipe window: pump down past the setpoint, pre-position the valve in manual, hand it to the loop bumplessly, latch a pump fault. Five Test Cases grade a wrong scale, a forgotten live zero, a direct-acting loop that runs away, a proportional-only loop that stops short, a loop tuned hard enough to overshoot the ceiling, gas admitted before the pump is running, and a fault handler that acts but never reports. The dial on the operator panel is wired to *your* `PressureMbar`, so a wrong scale is something you can see. The plant, the card, the block and the measured tuning table: `docs/chamber-pressure.md`.

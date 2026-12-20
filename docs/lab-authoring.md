@@ -40,6 +40,8 @@ Register it in `src/station/lab/index.ts` — `LABS` is in teaching order.
 | `set` | Force an input Tag to a field value, then run one Scan so the Program sees it. Forced, not merely written: a Mechanism writes its own sensors every substep and would otherwise overwrite the step within a millisecond — a Case that says "the port door is open" has to *stay* open. |
 | `advance` | Advance Sim Time by a wall-clock amount, one Scan at a time. |
 | `when` | Advance until a Tag holds a value, or fail the Case with the Tag and the budget it was given. What a Case about motion needs: "wait until a wafer is gripped", not "advance 400 ms and hope". |
+| `inject` | Put a fault of the plant into the Cell at this point: a sensor that lies, a valve that is slow, a chamber that leaks. Nothing is forced and nothing is faulted in the Program — the machine simply stops being well, and the Program finds out through Tags like it always does. See `docs/bring-up.md`. |
+| `repair` | Take an injected fault out again, by the Tag it was injected on. Repair is not acknowledge: it fixes the machine and leaves whatever alarm the Program raised exactly as it was. |
 | `check` + `equals` | Assert a value right now. |
 | `check` + `becomes` | Assert a Tag reaches a value within a window; fails with the Scan it gave up on. |
 | `check` + `stays` | Assert a Tag holds a value for a whole window; fails on the Scan it changed. |
@@ -56,6 +58,10 @@ The analog pair needs one habit: `approaches` without `forMs` only means the val
 passed through the band, and a pumpdown passes through everything on its way down.
 Put a `when` before it — "wait until the Program admits gas" — or give it a
 `forMs`, or the Case will grade a transient as a settle.
+
+A Case may also declare its own carrier with `foup: { slots: [2, 9] }`, which is
+what makes a Lab's arithmetic checkable — two wafers in, two counted — without
+depending on the Lab's default one.
 
 `stays` is the one that catches real bugs. A check-at-the-end grader passes a
 Program that pulses an output on for one Scan; `stays` does not. `neverWhile` is
