@@ -9,10 +9,12 @@ export interface LabPanelProps {
   readonly onReplay: (testCase: LabCase) => void
   readonly onLoadStarting: () => void
   readonly onWatchReference: () => void
+  /** Why the Autograder cannot run right now — a ladder that does not lower, for one. */
+  readonly blocked?: string | undefined
 }
 
 export function LabPanel(props: LabPanelProps) {
-  const { lab, source, passedIds, onPassed, onReplay, onLoadStarting, onWatchReference } = props
+  const { lab, source, passedIds, onPassed, onReplay, onLoadStarting, onWatchReference, blocked } = props
   const [grade, setGrade] = useState<LabGrade | null>(null)
 
   const run = () => {
@@ -38,7 +40,7 @@ export function LabPanel(props: LabPanelProps) {
       </details>
 
       <div className="lab__actions">
-        <button className="primary" onClick={run}>
+        <button className="primary" onClick={run} disabled={blocked !== undefined} title={blocked}>
           Run Autograder
         </button>
         <button onClick={onLoadStarting}>Starting Program</button>
@@ -46,6 +48,7 @@ export function LabPanel(props: LabPanelProps) {
           Watch the reference run
         </button>
       </div>
+      {blocked !== undefined && <p className="lab__blocked">{blocked}</p>}
       {lab.cases[0] !== undefined && (
         <p className="lab__hint">
           New here? <strong>Watch the reference run</strong> loads the worked solution and plays{' '}

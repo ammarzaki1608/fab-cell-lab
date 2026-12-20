@@ -464,3 +464,74 @@ re-checked on every Scan. Losing one mid-motion must stop the motion.
 
 _Avoid_: "interlock" is the mechanism that enforces a permissive — the door
 interlock enforces the robot-home permissive. Use each for its own job.
+
+## Ladder diagram (LD)
+
+A **Program** drawn as rungs between two rails: power flows from the left rail
+through contacts that conduct or do not, and whatever it reaches is commanded.
+Not a second programming language here — a picture of a boolean equation that is
+lowered to Structured Text before it runs.
+
+_Avoid_: "ladder logic language" (it is a front end: one Program, one scan
+engine, one checker).
+
+## Rung
+
+One line of a ladder diagram, from the left rail to its output: the conditions in
+series (AND), any parallel paths (OR), and one coil or block at the end.
+
+_Avoid_: "line", "row" — a rung is the electrical unit, and a diagnostic names it
+by number.
+
+## Contact (NO / NC)
+
+A condition that conducts on the value of one BOOL: normally open (`┤ ├`) while
+it is TRUE, normally closed (`┤/├`) while it is FALSE. A contact reads a Tag or a
+block's member (`DoorTimer.Q`); it never writes.
+
+_Avoid_: "input" (a contact may read an output or a member), "switch".
+
+## Coil
+
+The output end of a rung. A plain coil `( )` writes the power that reached it on
+every Scan; a set coil `(S)` writes TRUE and a reset coil `(R)` writes FALSE, and
+only when powered — which is how a rung remembers.
+
+_Avoid_: "output", "actuator" (the coil writes a Tag; what the Tag drives is the
+Machine's business).
+
+## Parallel branch
+
+Two or more paths between the same two points, so the branch conducts when any
+path conducts — the `OR` of a rung. Contacts in series within a path are `AND`.
+
+_Avoid_: "OR block" (a branch is drawn, not called).
+
+## Power flow
+
+Whether power reaches each element of a rung in the Scan on screen: a reading of
+the Tags and block members of that Scan, computed for the picture and never fed
+back. Ladder editors light it so an operator can see which condition stopped a
+rung.
+
+_Avoid_: "current", "simulation" (nothing flows; it is a boolean read out).
+
+## Lowering
+
+Rewriting a ladder diagram as the Structured Text it pictures: series contacts
+become `AND`, paths become `OR`, a coil becomes an assignment, a box becomes a
+block call. Pure text out — the result goes through `compileProgram` and the one
+scan engine, so nothing downstream can tell a rung from a line.
+
+_Avoid_: "compiling the ladder" (the checker compiles; lowering only transcribes),
+"transpiling" (there is no second language being produced).
+
+## Box (FB in a rung)
+
+A **Function block** sitting in a rung: the power flow on its left wires the
+block's input parameter, and its `Q` (or `Q1`) carries power out of its right,
+so a timer or counter can be one element of a logic chain. A `PID` cannot be a
+box — an analog loop is a number, not a current.
+
+_Avoid_: "block symbol" — it is a real instance, with a name that remembers
+between Scans.

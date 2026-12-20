@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { lab1 } from '../station'
-import { loadProgress, saveProgress, type ProgressStore } from './progress'
+import { loadProgress, saveProgress, type LabProgress, type ProgressStore } from './progress'
+
+const progressFor = (over: Partial<LabProgress> = {}): LabProgress => ({
+  source: 'x',
+  passed: [],
+  ladder: null,
+  mode: 'st',
+  ...over,
+})
 
 const fakeStore = (): ProgressStore & { readonly map: Map<string, string> } => {
   const map = new Map<string, string>()
@@ -12,11 +20,13 @@ describe('Lab progress in localStorage', () => {
     const progress = loadProgress(fakeStore(), lab1)
     expect(progress.source).toBe(lab1.starting)
     expect(progress.passed).toEqual([])
+    expect(progress.ladder).toEqual(lab1.ladder?.starting)
+    expect(progress.mode).toBe('st')
   })
 
   it('keeps the Program and the passed Cases across a reload', () => {
     const store = fakeStore()
-    saveProgress(store, lab1, { source: 'DoorOpenCmd := TRUE;', passed: ['opens-when-safe'] })
+    saveProgress(store, lab1, progressFor({ source: 'DoorOpenCmd := TRUE;', passed: ['opens-when-safe'] }))
 
     const restored = loadProgress(store, lab1)
     expect(restored.source).toBe('DoorOpenCmd := TRUE;')
@@ -32,6 +42,8 @@ describe('Lab progress in localStorage', () => {
     const progress = loadProgress(store, lab1)
     expect(progress.source).toBe(lab1.starting)
     expect(progress.passed).toEqual([])
+    expect(progress.ladder).toEqual(lab1.ladder?.starting)
+    expect(progress.mode).toBe('st')
   })
 
   it('drops passed ids that are not strings', () => {
@@ -42,8 +54,33 @@ describe('Lab progress in localStorage', () => {
 
   it('keys each Lab separately', () => {
     const store = fakeStore()
-    saveProgress(store, lab1, { source: 'A := 1;', passed: [] })
+    saveProgress(store, lab1, progressFor({ source: 'A := 1;', passed: [] }))
     const other = { ...lab1, id: 'another-lab' }
     expect(loadProgress(store, other).source).toBe(other.starting)
+  })
+
+  it('keeps the rungs and the editor the learner was in', () => {
+    const store = fakeStore()
+    const rungs = { rungs: [{ id: 'half-built', comment: 'wip', elements: [] }] }
+    saveProgress(store, lab1, progressFor({ ladder: rungs, mode: 'ladder' }))
+
+    const restored = loadProgress(store, lab1)
+    expect(restored.ladder).toEqual(rungs)
+    expect(restored.mode).toBe('ladder')
+  })
+
+  it('falls back to the starting rungs when the stored ladder is malformed', () => {
+    const store = fakeStore()
+    store.set(`fab-cell-lab:${lab1.id}`, JSON.stringify({ source: 'x', passed: [], ladder: { rungs: [{ id: 4 }] }, mode: 'ladder' }))
+    expect(loadProgress(store, lab1).ladder).toEqual(lab1.ladder?.starting)
+  })
+
+  it('refuses a ladder for a Lab that has none, however it got into storage', () => {
+    const store = fakeStore()
+    const other = { ...lab1, id: 'another-lab', ladder: undefined }
+    store.set('fab-cell-lab:another-lab', JSON.stringify({ source: 'x', passed: [], ladder: { rungs: [] }, mode: 'ladder' }))
+    const restored = loadProgress(store, other)
+    expect(restored.ladder).toBeNull()
+    expect(restored.mode).toBe('st')
   })
 })

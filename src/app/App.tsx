@@ -1,21 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   compileProgram,
+  energise,
   findLab,
   LABS,
   lab1,
+  lowerLadder,
+  rungOfLine,
   type Diagnostic,
   type Lab,
   type LabCase,
+  type LadderDocument,
   type TagDecl,
   type TagSnapshotValue,
   type TagValue,
 } from '../station'
 import { AlarmBanner } from './AlarmBanner'
 import { Editor } from './Editor'
+import { LadderEditor } from './LadderEditor'
 import { LabPanel } from './LabPanel'
 import { MESPanel } from './MESPanel'
-import { browserStore, loadProgress, saveProgress } from './progress'
+import { browserStore, loadProgress, saveProgress, type EditorMode, type LabProgress } from './progress'
 import { Scene } from './Scene'
 import { CAMERA_PRESETS, type CameraPreset } from './scene/cameras'
 import { SCADAPanel } from './SCADAPanel'
@@ -39,6 +44,15 @@ const initialValuesFor = (lab: Lab): Record<string, TagSnapshotValue> =>
   )
 
 const restoredLab = (): Lab => findLab(STORE.get(LAB_KEY) ?? '') ?? lab1
+
+/** The Program a saved session was working on: the rungs' lowering, or the typed text. */
+const programOf = (progress: LabProgress): string => {
+  if (progress.mode === 'ladder' && progress.ladder !== null) {
+    const result = lowerLadder(progress.ladder)
+    if (result.ok) return result.source
+  }
+  return progress.source
+}
 
 /**
  * A 25-slot wafer map printed as a list of numbers is unreadable and its
@@ -75,6 +89,10 @@ export default function App() {
   }
   const [source, setSource] = useState(restored.source)
   const [passedIds, setPassedIds] = useState<readonly string[]>(restored.passed)
+  // The ladder is a second view of the same Program, not a second Program: it
+  // lowers to Structured Text and what is graded is that text.
+  const [mode, setMode] = useState<EditorMode>(restored.mode)
+  const [ladderDoc, setLadderDoc] = useState<LadderDocument | null>(restored.ladder)
 
   // Switching Lab switches Programs too: progress is per Lab, and a Program
   // written for the door interlock has no business being graded as a handoff.
@@ -85,8 +103,10 @@ export default function App() {
     setLabId(next.id)
     setSource(saved.source)
     setPassedIds(saved.passed)
+    setLadderDoc(saved.ladder)
+    setMode(saved.mode)
     STORE.set(LAB_KEY, next.id)
-    loadProgram(next)
+    station.load(programOf(saved))
   }
   const [scrubTo, setScrubTo] = useState<number | null>(null)
   const [liveDiagnostics, setLiveDiagnostics] = useState<readonly Diagnostic[]>([])
@@ -104,20 +124,15 @@ export default function App() {
   // Progress is written back as the learner works, not on unload: closing the
   // tab must not cost them the Program they were half way through.
   useEffect(() => {
-    const timer = setTimeout(() => saveProgress(STORE, LAB, { source, passed: passedIds }), 300)
+    const timer = setTimeout(() => saveProgress(STORE, LAB, { source, passed: passedIds, ladder: ladderDoc, mode }), 300)
     return () => clearTimeout(timer)
-  }, [source, passedIds])
+  }, [source, passedIds, ladderDoc, mode])
 
   // A replay runs the Program in the editor, which the learner may not have
   // loaded yet: grading is headless and does not touch the visible Station.
-  /** A Program belongs to a Cell: load it so the Station validates against the new Tags. */
-  const loadProgram = (lab: Lab) => {
-    const saved = loadProgress(STORE, lab)
-    station.load(saved.source)
-  }
-
   const replayCase = (testCase: LabCase) => {
-    station.load(source)
+    if (program === null) return
+    station.load(program)
     station.startReplay(testCase.title, testCase.steps, testCase.foup ?? null)
   }
 
@@ -132,20 +147,50 @@ export default function App() {
   const watchReference = () => {
     const demo = LAB.cases[0]
     if (demo === undefined) return
+    // In ladder the reference is the reference rung, lowered — the same Program.
+    const ladderReference = mode === 'ladder' ? LAB.ladder?.reference : undefined
+    if (ladderReference !== undefined) {
+      const result = lowerLadder(ladderReference)
+      if (result.ok) {
+        setLadderDoc(ladderReference)
+        station.load(result.source)
+        station.startReplay(demo.title, demo.steps, demo.foup ?? null, 0.5)
+        return
+      }
+    }
     setSource(LAB.reference)
     station.load(LAB.reference)
     station.startReplay(demo.title, demo.steps, demo.foup ?? null, 0.5)
   }
 
+  /** Load the Lab's starting Program, in whichever editor the learner is in. */
+  const loadStarting = () => {
+    if (mode === 'ladder' && LAB.ladder !== undefined) setLadderDoc(LAB.ladder.starting)
+    else setSource(LAB.starting)
+  }
+
+  // What is loaded, graded and replayed: the typed Program, or the text the
+  // rungs lower to. A ladder that does not lower has no Program at all, and
+  // every action that would load one is refused rather than run half of it.
+  const lowering = useMemo(
+    () => (mode === 'ladder' && ladderDoc !== null ? lowerLadder(ladderDoc) : null),
+    [mode, ladderDoc],
+  )
+  const program = mode === 'ladder' ? (lowering?.ok === true ? lowering.source : null) : source
+
   // The editor checks the Program as it is typed, with the same checker the
   // Station runs — so nothing loads that the learner has not already seen fail.
   useEffect(() => {
+    if (program === null) {
+      setLiveDiagnostics([])
+      return
+    }
     const timer = setTimeout(() => {
-      const result = compileProgram(source, CELL.tags)
+      const result = compileProgram(program, CELL.tags)
       setLiveDiagnostics(result.ok ? [] : result.diagnostics)
     }, 250)
     return () => clearTimeout(timer)
-  }, [source])
+  }, [program])
 
   const shown = station.inspected ?? station.snapshot
   const values = { ...INITIAL_VALUES, ...shown.values }
@@ -182,6 +227,40 @@ export default function App() {
     slitOpen: numberAt('SlitValvePosition'),
   }
   const viewing = station.inspected !== null
+
+  // Power flow is a reading of the Scan on screen, so it lights the rungs even
+  // while a past Scan is being inspected.
+  const power =
+    mode === 'ladder' && ladderDoc !== null
+      ? energise(ladderDoc, { values, instances: shown.instances })
+      : null
+
+  // One list of what is wrong, wherever the learner is: Structured Text lines,
+  // or the rung they came from once the text is a lowering of rungs.
+  const problems: readonly { readonly where: string; readonly message: string }[] =
+    mode === 'ladder'
+      ? lowering === null
+        ? []
+        : lowering.ok
+          ? liveDiagnostics.map((diagnostic) => {
+              const span = rungOfLine(lowering.spans, diagnostic.line)
+              return {
+                where: span === null ? `${diagnostic.line}:${diagnostic.column}` : `Rung ${span.rungIndex + 1}`,
+                message: diagnostic.message,
+              }
+            })
+          : lowering.diagnostics.map((diagnostic) => ({
+              where: `Rung ${diagnostic.rungIndex + 1}`,
+              message: diagnostic.message,
+            }))
+      : (liveDiagnostics.length > 0 ? liveDiagnostics : station.diagnostics).map((diagnostic) => ({
+          where: `${diagnostic.line}:${diagnostic.column}`,
+          message: diagnostic.message,
+        }))
+
+  const loadCurrent = () => {
+    if (program !== null) station.load(program)
+  }
 
   const forcedSet = useMemo(() => new Set(station.forced), [station.forced])
 
@@ -237,16 +316,55 @@ export default function App() {
         </header>
         <LabPanel
           lab={LAB}
-          source={source}
+          // What gets graded is the Program: the typed text, or the text the
+          // rungs lower to. In ladder the text editor's contents are not it.
+          source={program ?? ''}
           passedIds={passedIds}
           onPassed={setPassedIds}
           onReplay={replayCase}
-          onLoadStarting={() => setSource(LAB.starting)}
+          onLoadStarting={loadStarting}
           onWatchReference={watchReference}
+          blocked={program === null ? 'These rungs do not lower to a Program yet — fix the rungs below.' : undefined}
         />
-        <Editor source={source} diagnostics={liveDiagnostics} onChange={setSource} onLoad={() => station.load(source)} />
+        <div className="tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={mode === 'st'}
+            className={mode === 'st' ? 'tabs__tab tabs__tab--on' : 'tabs__tab'}
+            onClick={() => setMode('st')}
+          >
+            Structured Text
+          </button>
+          <button
+            role="tab"
+            aria-selected={mode === 'ladder'}
+            className={mode === 'ladder' ? 'tabs__tab tabs__tab--on' : 'tabs__tab'}
+            disabled={LAB.ladder === undefined}
+            title={
+              LAB.ladder === undefined
+                ? "This Lab's logic is a sequence of steps, and a rung pictures a boolean equation, not a CASE."
+                : 'Draw the same Program as rungs. Ladder lowers to the Structured Text it pictures.'
+            }
+            onClick={() => setMode('ladder')}
+          >
+            Ladder
+          </button>
+        </div>
+        {mode === 'ladder' && ladderDoc !== null ? (
+          <LadderEditor
+            doc={ladderDoc}
+            power={power}
+            tags={CELL.tags}
+            lowered={lowering?.ok === true ? lowering.source : null}
+            onChange={setLadderDoc}
+          />
+        ) : (
+          <Editor source={source} diagnostics={liveDiagnostics} onChange={setSource} onLoad={loadCurrent} />
+        )}
         <div className="controls">
-          <button onClick={() => station.load(source)}>Load</button>
+          <button disabled={program === null} onClick={loadCurrent}>
+            Load
+          </button>
           <button className={station.running ? 'primary' : ''} onClick={() => station.run(!station.running)}>
             {station.running ? 'Pause' : 'Run'}
           </button>
@@ -271,14 +389,11 @@ export default function App() {
             {station.fault.message}
           </p>
         )}
-        {(liveDiagnostics.length > 0 || station.diagnostics.length > 0) && (
+        {problems.length > 0 && (
           <ul className="diagnostics">
-            {(liveDiagnostics.length > 0 ? liveDiagnostics : station.diagnostics).map((diagnostic, index) => (
+            {problems.map((problem, index) => (
               <li key={index}>
-                <span className="where">
-                  {diagnostic.line}:{diagnostic.column}
-                </span>{' '}
-                {diagnostic.message}
+                <span className="where">{problem.where}</span> {problem.message}
               </li>
             ))}
           </ul>

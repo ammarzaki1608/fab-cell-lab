@@ -1,4 +1,5 @@
 import type { FoupContent } from '../cells/foup'
+import type { LadderDocument } from '../ladder/types'
 import type { PlantFault } from '../mechanisms/types'
 import type { CellConfig, Diagnostic, TagSnapshotValue, TagValue } from '../types'
 
@@ -87,6 +88,16 @@ export interface LabCase {
   readonly steps: readonly LabStep[]
 }
 
+/**
+ * The ladder version of a Lab, for a Lab whose logic is a rung rather than a
+ * sequence. Optional because ladder is a picture of a boolean equation, and most
+ * of this course is a step machine: a `CASE` is not something a rung expresses.
+ */
+export interface LabLadder {
+  readonly starting: LadderDocument
+  readonly reference: LadderDocument
+}
+
 export interface Lab {
   readonly id: string
   readonly number: number
@@ -102,6 +113,7 @@ export interface Lab {
   readonly cell: CellConfig
   readonly starting: string
   readonly reference: string
+  readonly ladder?: LabLadder | undefined
   readonly cases: readonly LabCase[]
 }
 

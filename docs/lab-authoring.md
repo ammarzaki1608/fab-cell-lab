@@ -97,6 +97,17 @@ Then run the Case against a deliberately broken reference (drop the interlock,
 latch the request, read the sensor the command moves) and confirm the Case
 catches it. A Case that cannot fail is documentation, not a test.
 
+## Giving a Lab a ladder version
+
+Only a Lab whose logic is a boolean equation has one — an interlock, not a
+sequence. Add `ladder: { starting, reference }` to the Lab (see
+`src/station/lab/lab1.ts`) and nothing else: the editor's Ladder tab enables
+itself, and `src/station/ladder/ladder.test.ts` loops over every Lab with a
+ladder and requires the reference rungs to lower and pass every Case while the
+starting rungs fail some. Both rungs are graded as the Structured Text they
+lower to, so there is no ladder version of the Cases to keep in step.
+`docs/ladder.md` has the lowering rules and what the editor will refuse.
+
 ## Cost
 
 Every Case runs on its own Station from Scan 0, so a Lab costs the sum of its

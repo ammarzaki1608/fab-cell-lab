@@ -24,5 +24,6 @@ export type {
   LabCaseResult,
   LabFailure,
   LabGrade,
+  LabLadder,
   LabStep,
 } from './types'

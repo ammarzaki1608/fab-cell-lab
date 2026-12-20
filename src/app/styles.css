@@ -382,3 +382,64 @@ button.primary:hover { background: #2a7ff5; }
 .mes__permissive { margin: 8px 0 0; font-size: 11px; color: #f0b429; }
 .mes__permissive--ok { color: #4ade80; }
 .mes__blocking { margin: 4px 0 0; padding-left: 16px; font-size: 11px; color: #8b949e; line-height: 1.45; }
+
+/* Ladder: the same Program drawn as rungs. Power flow is lit amber — a rung
+   that is conducting looks energised, because that is the question a rung is
+   asked at a machine. */
+.ladder {
+  flex: 1 1 auto; min-height: 220px; overflow: auto;
+  border: 1px solid #30363d; border-radius: 6px; background: #0b1017;
+  padding: 8px; display: flex; flex-direction: column; gap: 8px;
+}
+.ladder input, .ladder select {
+  font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0b1017; color: #e6edf3;
+  border: 1px solid #2a323c; border-radius: 4px; padding: 2px 4px;
+}
+.rung { border: 1px solid #1b2129; border-radius: 6px; background: #0e141b; flex: none; }
+.rung__head { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid #171d25; }
+.rung__no { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #6e7681; white-space: nowrap; }
+.rung__comment {
+  flex: 1; min-width: 0; background: transparent !important; border: 0 !important;
+  color: #b9b9c6; font-style: italic; outline: none;
+}
+.rung__comment:focus { color: #e6edf3; }
+.rung__rail { display: flex; align-items: stretch; overflow-x: auto; padding: 6px 2px; }
+.rail { flex: none; width: 3px; background: #30363d; border-radius: 1px; }
+.rung__chain { display: flex; align-items: center; }
+.rung__slot { display: flex; align-items: center; }
+.rung__slot::before { content: ''; display: block; width: 10px; height: 2px; background: #30363d; }
+.rung__slot--on::before { background: #d29922; }
+.rung__empty { font-size: 11px; color: #6e7681; padding: 4px 8px; }
+.rung__foot { padding: 0 6px 6px; }
+.ladder__elem {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px;
+  border-radius: 5px; border: 1px solid #232a33; background: #131a22;
+}
+.ladder__elem--on { border-color: #d29922; background: rgba(210, 153, 34, 0.16); }
+.ladder__elem--on input, .ladder__elem--on select { color: #f2cc60; border-color: #4a3c12; }
+.ladder__tag { width: 108px; }
+.ladder__kind {
+  padding: 1px 4px; font-size: 12px; font-family: ui-monospace, monospace;
+  background: #1a222c; border: 1px solid #2a323c; color: #c9d1d9;
+}
+.ladder__x { padding: 0 4px; font-size: 12px; line-height: 1.2; background: transparent; border-color: transparent; color: #6e7681; }
+.ladder__x:hover { color: #f85149; background: #2a1418; }
+.ladder__tiny { padding: 1px 5px; font-size: 10px; }
+.ladder__paths { display: flex; flex-direction: column; gap: 3px; }
+.ladder__path { display: flex; align-items: center; gap: 3px; }
+.ladder__branch-foot { display: flex; flex-direction: column; gap: 2px; }
+.ladder__fb { font-size: 10px; letter-spacing: 0.06em; color: #d2a8ff; }
+.ladder__inst { width: 66px; }
+.ladder__param { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; color: #8b949e; }
+.ladder__param input { width: 54px; }
+.ladder__foot { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.ladder__lowered { font-size: 11px; color: #8b949e; }
+.ladder__lowered summary { cursor: pointer; }
+.ladder__lowered pre {
+  margin: 6px 0 0; padding: 8px; overflow: auto; border-radius: 5px; background: #0d1117;
+  border: 1px solid #1b2129; color: #c9d1d9; font: 11px/1.55 ui-monospace, monospace; white-space: pre;
+}
+.lab__blocked { margin: 0 0 8px; font-size: 11px; color: #f0b429; line-height: 1.45; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.tabs__tab:disabled { opacity: 0.4; cursor: not-allowed; }
